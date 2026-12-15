@@ -87,12 +87,12 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         });
     }
 
-    it('반복 연수가 1 이상의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
+    it('반복 연수가 1~100 사이의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
         const page = loadPage();
-        for (const count of [0, -1, 'abc', 1.5]) {
+        for (const count of [0, -1, 'abc', 1.5, 101, 10000]) {
             assert.throws(
                 () => page.convert({ month: 1, day: 1, isLeap: false, count, startYear: 2026 }),
-                /반복 연수는 1 이상의 정수로 입력하세요/,
+                /반복 연수는 1~100 사이의 정수로 입력하세요/,
                 `count=${count}`,
             );
         }
@@ -107,6 +107,12 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
                 `startYear=${startYear}`,
             );
         }
+    });
+
+    it('반복 연수는 100년까지 받는다', () => {
+        const result = loadPage().convert({ month: 1, day: 1, isLeap: false, count: 100, startYear: 1951 });
+        assert.equal(result.dates.length, 100);
+        assert.deepEqual(result.failedYears, []);
     });
 
     it('라이브러리를 불러오지 못했으면 안내 문구가 담긴 오류를 낸다', () => {

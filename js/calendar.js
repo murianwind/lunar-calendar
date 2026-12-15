@@ -22,6 +22,9 @@ const LunarCalendar = (function () {
     }
 
     const FIRST_SUPPORTED_YEAR = 1000;
+    // 큰 값을 잘못 넣어 탭이 오래 멈추지 않게 막는다
+    const MAX_YEARS = 100;
+    const COUNT_MESSAGE = `반복 연수는 1~${MAX_YEARS} 사이의 정수로 입력하세요.`;
 
     function isBlank(value) {
         return value === undefined || value === null || value === '';
@@ -46,8 +49,8 @@ const LunarCalendar = (function () {
         const LunarClass = libraryClass();
         if (!LunarClass) throw new Error(LIBRARY_MISSING);
 
-        const years = toInteger(count, '반복 연수는 1 이상의 정수로 입력하세요.');
-        if (years < 1) throw new RangeError('반복 연수는 1 이상의 정수로 입력하세요.');
+        const years = toInteger(count, COUNT_MESSAGE);
+        if (years < 1 || years > MAX_YEARS) throw new RangeError(COUNT_MESSAGE);
         const firstYear = isBlank(startYear) ? new Date().getFullYear() : toStartYear(startYear);
 
         const dates = [];
