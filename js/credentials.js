@@ -47,7 +47,11 @@ const LunarCredentials = (function () {
         try {
             write(target, { clientId, apiKey });
         } catch (err) {
-            write(target, previous);
+            try {
+                write(target, previous);
+            } catch (rollbackError) {
+                // 되돌리기마저 막히면 더 할 수 있는 일이 없다. 원인이 된 첫 오류를 알리는 편이 낫다.
+            }
             throw err;
         }
         remove(remember ? stores.session : stores.local);

@@ -12,7 +12,7 @@ function fakeStorage(initial = {}, { failOnSet = false } = {}) {
         getItem: (key) => (data.has(key) ? data.get(key) : null),
         setItem: (key, value) => {
             setCount += 1;
-            if (failOnSet === true || failOnSet === setCount) throw new Error('QuotaExceededError');
+            if (failOnSet === true || failOnSet === setCount) throw new Error(`QuotaExceededError #${setCount}`);
             data.set(key, String(value));
         },
         removeItem: (key) => { data.delete(key); },
@@ -58,6 +58,15 @@ describe('두 값을 쓰는 도중 실패할 때', () => {
         // When 기억하지 않고 새 값을 저장하면
         assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, false, stores), /QuotaExceededError/);
         // Then 새 Client ID와 옛 API 키가 섞이지 않고 옛 값이 그대로다
+        assert.deepEqual(stores.session.entries(), SAVED);
+    });
+
+    it('되돌리기마저 실패해도 처음 쓰기 오류를 알리고 다른 곳의 값은 지우지 않는다', () => {
+        // Given 이 브라우저 저장소가 모든 쓰기를 막는 상태
+        const stores = { local: fakeStorage(SAVED, { failOnSet: true }), session: fakeStorage(SAVED) };
+        // When 기억하도록 저장하면
+        // Then 첫 번째 쓰기의 오류가 전해지고, 이 탭의 값은 남는다
+        assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, true, stores), /QuotaExceededError #1$/);
         assert.deepEqual(stores.session.entries(), SAVED);
     });
 
