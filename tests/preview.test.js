@@ -28,6 +28,9 @@ function openPage() {
     return {
         doc,
         alerts,
+        cachedDates() {
+            return JSON.parse(new vm.Script('JSON.stringify(cachedDates)').runInContext(dom.getInternalVMContext()));
+        },
         fill(values) {
             for (const [id, value] of Object.entries(values)) doc.getElementById(id).value = value;
         },
@@ -46,6 +49,8 @@ describe('시작 연도 입력칸', () => {
         assert.equal(input.getAttribute('placeholder'), '시작 연도(선택)');
         assert.equal(input.getAttribute('min'), '1000');
         assert.equal(input.getAttribute('max'), '2050');
+        // 폼 제출이 없어 min/max가 막아 주지 않으므로 도움말에 범위를 적는다
+        assert.equal(input.getAttribute('title'), '1000~2050년. 비워 두면 올해부터 만듭니다.');
     });
 });
 
@@ -69,11 +74,43 @@ describe('미리보기', () => {
         assert.ok(lines[1].startsWith(`${thisYear}-`), lines[1]);
     });
 
-    it('시작 연도가 1000보다 작으면 안내하고 목록을 바꾸지 않는다', () => {
+    it('시작 연도가 1000보다 작으면 안내하고, 앞서 본 목록도 지워 등록할 날짜가 없게 한다', () => {
+        // Given 앞서 2025년부터 미리보기를 한 화면
         const page = openPage();
-        page.fill({ lunarYear: '999', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
+        page.fill({ lunarYear: '2025', lunarMonth: '6', lunarDay: '1', repeatYears: '2' });
+        page.preview();
+        // When 시작 연도를 999로 바꿔 다시 누르면
+        page.fill({ lunarYear: '999' });
         const lines = page.preview();
+        // Then 안내가 뜨고, 화면 목록과 등록할 날짜가 함께 비워진다
         assert.deepEqual(page.alerts, ['시작 연도는 1000 이상의 정수로 입력하세요.']);
         assert.deepEqual(lines, ['등록될 날짜가 여기에 표시됩니다.']);
+        assert.deepEqual(page.cachedDates(), []);
+    });
+
+    it('시작 연도가 소수이면 안내한다', () => {
+        const page = openPage();
+        page.fill({ lunarYear: '2025.5', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
+        page.preview();
+        assert.deepEqual(page.alerts, ['시작 연도는 1000 이상의 정수로 입력하세요.']);
+    });
+
+    it('시작 연도에 공백만 있으면 올해부터 바꾼다', () => {
+        const page = openPage();
+        const thisYear = new Date().getFullYear();
+        page.fill({ lunarYear: '   ', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
+        const lines = page.preview();
+        assert.deepEqual(page.alerts, []);
+        assert.ok(lines[1].startsWith(`${thisYear}-`), lines[1]);
+    });
+
+    it('시작 연도 2050부터 3년이면 2050년 날짜와 2051·2052년 범위 넘음 안내가 함께 보인다', () => {
+        const page = openPage();
+        page.fill({ lunarYear: '2050', lunarMonth: '1', lunarDay: '1', repeatYears: '3' });
+        const lines = page.preview();
+        assert.equal(lines.length, 3);
+        assert.match(lines[1], /^2050-/);
+        assert.equal(lines[2], '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2051, 2052. 이 해들은 등록되지 않습니다.');
+        assert.equal(page.cachedDates().length, 1);
     });
 });
