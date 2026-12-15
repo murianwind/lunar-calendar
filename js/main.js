@@ -43,8 +43,17 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     const isLeap = document.getElementById('isLeap').checked;
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
-    cachedDates = getSolarDates(null, month, day, isLeap, count);
-    LunarView.renderTextList(document.getElementById('previewList'), '변환 결과:', cachedDates);
+    let result;
+    try {
+        result = LunarCalendar.getSolarDates({ month, day, isLeap, count });
+    } catch (err) {
+        cachedDates = [];
+        return alert(err.message);
+    }
+    cachedDates = result.dates;
+    const warning = LunarCalendar.describeFailures(result.failedYears);
+    const lines = warning ? [...cachedDates, warning] : cachedDates;
+    LunarView.renderTextList(document.getElementById('previewList'), '변환 결과:', lines);
 });
 
 // 구글 캘린더 등록 버튼
