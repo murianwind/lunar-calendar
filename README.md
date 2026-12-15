@@ -18,6 +18,7 @@
 | `guide.html` | API 발급 가이드 |
 | `js/calendar.js` | 음력 → 양력 변환 |
 | `js/ics.js` | `.ics` 파일 내용 만들기 |
+| `js/view.js` | 목록을 글자 그대로 화면에 그리기 |
 | `js/auth.js` | 구글 로그인과 캘린더 API 호출 |
 | `js/main.js` | 화면 이벤트 처리 |
 
