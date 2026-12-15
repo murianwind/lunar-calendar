@@ -20,7 +20,8 @@ function settleOrPending(promise, ms = 200) {
 async function loadAuth({ saved = true, token = null } = {}) {
     const store = saved ? { google_api_key: 'key', google_client_id: 'client' } : {};
     const calls = { insert: [], list: [], delete: [], tokenRequests: 0 };
-    const fake = { tokenConfig: null, tokenClient: null, listError: null };
+    // insertFailures: 차례로 insert가 던질 오류(없으면 성공). 401이면 토큰 만료를 흉내 낸다.
+    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], token };
     // 실제 GIS처럼 팝업 결과는 initTokenClient에 넘긴 callback·error_callback으로 온다
     fake.tokenClient = {
         requestAccessToken() { calls.tokenRequests += 1; },
@@ -32,10 +33,15 @@ async function loadAuth({ saved = true, token = null } = {}) {
             load: (name, cb) => cb(),
             client: {
                 init: async () => {},
-                getToken: () => token,
+                getToken: () => fake.token,
+                setToken: (value) => { fake.token = value; },
                 calendar: {
                     events: {
-                        insert: async (req) => { calls.insert.push(req); },
+                        insert: async (req) => {
+                            const failure = fake.insertFailures.shift();
+                            if (failure) throw failure;
+                            calls.insert.push(req);
+                        },
                         list: async (req) => {
                             calls.list.push(req);
                             if (fake.listError) throw fake.listError;
@@ -60,7 +66,7 @@ async function loadAuth({ saved = true, token = null } = {}) {
     await new Promise((resolve) => setImmediate(resolve));
     // 사용자가 구글 팝업에서 한 일을 흉내 낸다
     const user = {
-        grants: () => fake.tokenConfig.callback({ access_token: 'tok' }),
+        grants: () => { fake.token = { access_token: 'tok' }; fake.tokenConfig.callback({ access_token: 'tok' }); },
         denies: () => fake.tokenConfig.callback({ error: 'access_denied' }),
         closesPopup: () => fake.tokenConfig.error_callback({ type: 'popup_closed' }),
     };
@@ -184,5 +190,76 @@ describe('화면에 보일 오류 문구', () => {
         // When 문구를 고르면 Then 기본 문구가 나온다
         assert.equal(context.describeError(new Error('403'), '기본 문구'), '기본 문구');
         assert.equal(context.describeError(undefined, '기본 문구'), '기본 문구');
+    });
+});
+
+describe('로그인 요청이 겹칠 때', () => {
+    it('팝업이 열린 동안 들어온 두 번째 호출은 같은 로그인을 기다렸다가 함께 끝난다', async () => {
+        // Given 등록이 로그인 팝업을 기다리는 중
+        const { context, calls, user } = await loadAuth();
+        const register = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        // When 그 사이 검색을 누르고, 사용자가 허용하면
+        const search = context.searchEvents('제사');
+        user.grants();
+        // Then 팝업은 한 번만 열렸고 둘 다 정상으로 끝난다
+        assert.equal(calls.tokenRequests, 1);
+        assert.deepEqual(await settleOrPending(register), { value: undefined });
+        assert.deepEqual(await settleOrPending(search), { value: [{ id: 'e1' }] });
+    });
+
+    it('이미 끝난 로그인에 GIS가 콜백을 또 불러도 예외 없이 무시한다', async () => {
+        // Given 로그인이 끝난 상태
+        const { context, user } = await loadAuth();
+        const pending = context.searchEvents('제사');
+        user.grants();
+        await settleOrPending(pending);
+        // When 콜백이 다시 오면 Then 아무 일도 일어나지 않는다
+        assert.doesNotThrow(() => user.grants());
+        assert.doesNotThrow(() => user.closesPopup());
+    });
+});
+
+describe('토큰이 만료됐을 때', () => {
+    it('API가 401이면 토큰을 비우고 다시 로그인한 뒤 그 요청만 한 번 다시 보낸다', async () => {
+        // Given 토큰은 있지만 만료돼 첫 등록이 401로 실패하는 상태
+        const { context, calls, fake, user } = await loadAuth({ token: { access_token: 'old' } });
+        fake.insertFailures = [{ status: 401 }];
+        // When 등록하면
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        await new Promise((resolve) => setImmediate(resolve));
+        // Then 토큰을 비우고 로그인을 다시 요청한다
+        assert.equal(fake.token, null);
+        assert.equal(calls.tokenRequests, 1);
+        // And 사용자가 허용하면 같은 날짜를 한 번만 등록하고 끝난다
+        user.grants();
+        assert.deepEqual(await settleOrPending(pending), { value: undefined });
+        assert.deepEqual(calls.insert.map((r) => r.resource.start.date), ['2026-03-12']);
+    });
+
+    it('다시 로그인한 뒤에도 401이면 더 반복하지 않고 실패로 끝난다', async () => {
+        // Given 다시 로그인해도 계속 401인 상태
+        const { context, calls, fake, user } = await loadAuth({ token: { access_token: 'old' } });
+        fake.insertFailures = [{ status: 401 }, { status: 401 }];
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        await new Promise((resolve) => setImmediate(resolve));
+        // When 사용자가 허용하면
+        user.grants();
+        // Then 로그인은 한 번만 다시 요청하고 401 오류로 끝난다
+        const result = await settleOrPending(pending);
+        assert.equal(result.error.status, 401);
+        assert.equal(calls.tokenRequests, 1);
+    });
+});
+
+describe('등록이 중간에 실패했을 때', () => {
+    it('이미 등록한 건수를 오류에 담아 알린다', async () => {
+        // Given 두 번째 날짜 등록이 서버 오류로 실패하는 상태
+        const { context, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.insertFailures = [null, { status: 500 }];
+        // When 세 날짜를 등록하면
+        const result = await settleOrPending(context.addEventsToCalendar('제사', '', ['2026-03-12', '2027-03-31', '2028-03-19']));
+        // Then 1건은 이미 등록됐다고 알린다
+        assert.equal(result.error.status, 500);
+        assert.equal(result.error.registeredCount, 1);
     });
 });

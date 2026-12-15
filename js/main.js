@@ -55,7 +55,8 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
         await addEventsToCalendar(title, desc, cachedDates);
         alert("모든 일정이 등록되었습니다.");
     } catch (err) {
-        alert(describeError(err, "등록 중 오류가 발생했습니다."));
+        const done = err && err.registeredCount ? ` (${err.registeredCount}건은 이미 등록됨)` : '';
+        alert(describeError(err, "등록 중 오류가 발생했습니다.") + done);
     } finally {
         status.innerText = "";
         btn.disabled = false;

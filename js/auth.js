@@ -2,8 +2,9 @@
 let tokenClient;
 let gapiInited = false;
 let gisInited = false;
-// 진행 중인 토큰 요청의 resolve/reject. 팝업 결과(성공·거부·닫기)가 오면 여기로 끝낸다.
+// 진행 중인 토큰 요청 { promise, resolve, reject }. 팝업 결과(성공·거부·닫기)가 오면 여기로 끝낸다.
 let pendingTokenRequest = null;
+const HTTP_UNAUTHORIZED = 401;
 
 const AUTH_MESSAGES = {
     notReady: '구글 인증정보가 준비되지 않았습니다. Client ID와 API 키를 저장한 뒤 다시 시도해 주세요.',
@@ -55,7 +56,7 @@ function settleTokenRequest(failure) {
     }
 }
 
-// 토큰이 있으면 바로, 없으면 팝업 결과를 기다려 끝나는 Promise
+// 토큰이 있으면 바로, 없으면 팝업 결과를 기다려 끝나는 Promise. 팝업이 열린 동안의 호출은 같은 결과를 기다린다.
 function ensureAccessToken() {
     if (!gapiInited || !gisInited) {
         return Promise.reject(createAuthError(AUTH_MESSAGES.notReady));
@@ -64,48 +65,71 @@ function ensureAccessToken() {
     if (token && token.access_token) {
         return Promise.resolve();
     }
-    return new Promise((resolve, reject) => {
-        // 앞선 요청이 결과 없이 남아 있으면 취소로 끝내고 새 요청으로 바꾼다
-        settleTokenRequest({ type: 'superseded' });
-        pendingTokenRequest = { resolve, reject };
-        tokenClient.requestAccessToken({ prompt: '' });
+    if (pendingTokenRequest) {
+        return pendingTokenRequest.promise;
+    }
+    const request = {};
+    request.promise = new Promise((resolve, reject) => {
+        request.resolve = resolve;
+        request.reject = reject;
     });
+    pendingTokenRequest = request;
+    tokenClient.requestAccessToken({ prompt: '' });
+    return request.promise;
 }
 
-async function addEventsToCalendar(title, description, dates) {
+// 캘린더 API를 부른다. 토큰이 만료돼 401이면 토큰을 비우고 다시 로그인한 뒤 한 번만 다시 보낸다.
+async function callCalendar(send) {
     await ensureAccessToken();
-    for (const date of dates) {
-        await gapi.client.calendar.events.insert({
-            'calendarId': 'primary',
-            'resource': {
-                'summary': title,
-                'description': description,
-                'start': { 'date': date },
-                'end': { 'date': date }
-            }
-        });
+    try {
+        return await send();
+    } catch (err) {
+        if (!err || err.status !== HTTP_UNAUTHORIZED) throw err;
+        gapi.client.setToken(null);
+        await ensureAccessToken();
+        return send();
+    }
+}
+
+// 날짜마다 일정을 등록한다. 중간에 실패하면 이미 등록한 건수를 오류의 registeredCount에 담는다.
+async function addEventsToCalendar(title, description, dates) {
+    let registeredCount = 0;
+    try {
+        for (const date of dates) {
+            await callCalendar(() => gapi.client.calendar.events.insert({
+                'calendarId': 'primary',
+                'resource': {
+                    'summary': title,
+                    'description': description,
+                    'start': { 'date': date },
+                    'end': { 'date': date }
+                }
+            }));
+            registeredCount += 1;
+        }
+    } catch (err) {
+        if (err && typeof err === 'object') err.registeredCount = registeredCount;
+        throw err;
     }
 }
 
 async function searchEvents(keyword) {
-    await ensureAccessToken();
-    const response = await gapi.client.calendar.events.list({
+    const response = await callCalendar(() => gapi.client.calendar.events.list({
         'calendarId': 'primary',
         'q': keyword,
         'timeMin': (new Date()).toISOString(),
         'showDeleted': false,
         'singleEvents': true
-    });
+    }));
     return response.result.items || [];
 }
 
 async function deleteEvents(eventIds) {
-    await ensureAccessToken();
     for (const id of eventIds) {
-        await gapi.client.calendar.events.delete({
+        await callCalendar(() => gapi.client.calendar.events.delete({
             'calendarId': 'primary',
             'eventId': id
-        });
+        }));
     }
 }
 
