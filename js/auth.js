@@ -22,17 +22,29 @@ function gapiLoaded() {
     gapi.load('client', initializeGapiClient);
 }
 
+// 저장된 API 키로 gapi를 준비한다. 이미 discovery를 읽었으면 키만 바꾼다. 실패하면 준비 안 됨으로 둔다.
 async function initializeGapiClient() {
+    gapiInited = false;
     const apiKey = localStorage.getItem('google_api_key');
     if (!apiKey) return;
-    await gapi.client.init({
-        apiKey: apiKey,
-        discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'],
-    });
-    gapiInited = true;
+    try {
+        if (gapi.client.calendar) {
+            gapi.client.setApiKey(apiKey);
+        } else {
+            await gapi.client.init({
+                apiKey: apiKey,
+                discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'],
+            });
+        }
+        gapiInited = true;
+    } catch (err) {
+        console.error('gapi 초기화 실패', err);
+    }
 }
 
+// 저장된 Client ID로 로그인(토큰) 클라이언트를 만든다
 function gisLoaded() {
+    gisInited = false;
     const clientId = localStorage.getItem('google_client_id');
     if (!clientId) return;
     tokenClient = google.accounts.oauth2.initTokenClient({
@@ -43,6 +55,20 @@ function gisLoaded() {
         error_callback: (err) => settleTokenRequest(err),
     });
     gisInited = true;
+}
+
+// 인증정보를 저장한 뒤 새로고침 없이 다시 준비한다. 준비되면 true를 돌려준다.
+// 구글 스크립트가 아직 없으면 false이고, 스크립트가 다 받아지면 onload에서 저장된 값으로 준비된다.
+async function reinitializeGoogleAuth() {
+    settleTokenRequest({ type: 'reinitialized' });
+    if (typeof gapi === 'undefined' || !gapi.client || typeof google === 'undefined') {
+        return false;
+    }
+    // 다른 Client ID로 받은 토큰일 수 있으니 버린다
+    gapi.client.setToken(null);
+    await initializeGapiClient();
+    gisLoaded();
+    return gapiInited && gisInited;
 }
 
 function settleTokenRequest(failure) {
