@@ -78,12 +78,12 @@ document.getElementById('downloadIcsBtn').addEventListener('click', () => {
         return alert("일정 제목을 입력하고 '미리보기'를 먼저 완료해 주세요.");
     }
 
-    const icsContent = buildIcsContent(title, desc, cachedDates);
+    const icsContent = LunarIcs.buildContent(title, desc, cachedDates);
     const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title}_음력일정.ics`;
+    link.download = LunarIcs.fileName(title);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
