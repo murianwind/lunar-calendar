@@ -20,10 +20,16 @@ document.getElementById('lunarDay').addEventListener('blur', function() {
 });
 
 // 인증정보 저장/삭제
-document.getElementById('saveAuthBtn').addEventListener('click', () => {
-    localStorage.setItem('google_client_id', document.getElementById('clientId').value);
-    localStorage.setItem('google_api_key', document.getElementById('apiKey').value);
-    alert("인증 정보가 저장되었습니다.");
+document.getElementById('saveAuthBtn').addEventListener('click', async () => {
+    const clientId = document.getElementById('clientId').value.trim();
+    const apiKey = document.getElementById('apiKey').value.trim();
+    if (!clientId || !apiKey) return alert("Client ID와 API 키를 모두 입력해 주세요.");
+    localStorage.setItem('google_client_id', clientId);
+    localStorage.setItem('google_api_key', apiKey);
+    const ready = await reinitializeGoogleAuth();
+    alert(ready
+        ? "인증 정보가 저장되었습니다."
+        : "인증 정보는 저장했지만 구글 연결을 준비하지 못했습니다. 키가 맞는지 확인하거나 페이지를 새로고침해 주세요.");
 });
 document.getElementById('clearAuthBtn').addEventListener('click', () => {
     localStorage.removeItem('google_client_id'); localStorage.removeItem('google_api_key');

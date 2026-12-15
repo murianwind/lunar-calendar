@@ -17,64 +17,82 @@ function settleOrPending(promise, ms = 200) {
 }
 
 // 브라우저처럼 auth.js를 클래식 스크립트로 띄우고, 구글 라이브러리는 가짜로 넣는다
-async function loadAuth({ saved = true, token = null } = {}) {
+// librariesLoaded가 false면 구글 스크립트가 아직 내려받아지지 않은 상태를 흉내 낸다
+// googleLoaded만 false면 gapi는 있고 GIS(google)는 아직 없는 상태다
+async function loadAuth({ saved = true, token = null, librariesLoaded = true, googleLoaded = librariesLoaded } = {}) {
     const store = saved ? { google_api_key: 'key', google_client_id: 'client' } : {};
-    const calls = { insert: [], list: [], delete: [], tokenRequests: 0 };
+    const calls = { insert: [], list: [], delete: [], tokenRequests: 0, init: [], setApiKey: [], initTokenClient: [] };
     // insertFailures: 차례로 insert가 던질 오류(없으면 성공). 401이면 토큰 만료를 흉내 낸다.
-    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], listBehaviors: [], deleteFailures: [], token };
+    // initError: gapi.client.init이 던질 오류(잘못된 API 키 등)
+    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], listBehaviors: [], deleteFailures: [], token, initError: null, initGate: null };
     // 실제 GIS처럼 팝업 결과는 initTokenClient에 넘긴 callback·error_callback으로 온다
     fake.tokenClient = {
         requestAccessToken() { calls.tokenRequests += 1; },
     };
-    const context = vm.createContext({
+    // discovery 문서를 읽은 뒤에야 gapi.client.calendar가 생긴다
+    const calendarApi = {
+        events: {
+            insert: async (req) => {
+                const failure = fake.insertFailures.shift();
+                if (failure) throw failure;
+                calls.insert.push(req);
+            },
+            list: async (req) => {
+                calls.list.push(req);
+                const behavior = fake.listBehaviors.shift();
+                if (behavior) await behavior();
+                if (fake.listError) throw fake.listError;
+                return { result: { items: [{ id: 'e1' }] } };
+            },
+            delete: async (req) => {
+                const failure = fake.deleteFailures.shift();
+                if (failure) throw failure;
+                calls.delete.push(req);
+            },
+        },
+    };
+    const gapiClient = {
+        init: async (config) => {
+            calls.init.push(config);
+            if (fake.initGate) await fake.initGate;
+            if (fake.initError) throw fake.initError;
+            gapiClient.calendar = calendarApi;
+        },
+        setApiKey: (key) => { calls.setApiKey.push(key); },
+        getToken: () => fake.token,
+        setToken: (value) => { fake.token = value; },
+    };
+    const globals = {
         console,
         localStorage: { getItem: (k) => (k in store ? store[k] : null) },
-        gapi: {
-            load: (name, cb) => cb(),
-            client: {
-                init: async () => {},
-                getToken: () => fake.token,
-                setToken: (value) => { fake.token = value; },
-                calendar: {
-                    events: {
-                        insert: async (req) => {
-                            const failure = fake.insertFailures.shift();
-                            if (failure) throw failure;
-                            calls.insert.push(req);
-                        },
-                        list: async (req) => {
-                            calls.list.push(req);
-                            const behavior = fake.listBehaviors.shift();
-                            if (behavior) await behavior();
-                            if (fake.listError) throw fake.listError;
-                            return { result: { items: [{ id: 'e1' }] } };
-                        },
-                        delete: async (req) => {
-                            const failure = fake.deleteFailures.shift();
-                            if (failure) throw failure;
-                            calls.delete.push(req);
-                        },
+    };
+    if (librariesLoaded) {
+        globals.gapi = { load: (name, cb) => cb(), client: gapiClient };
+    }
+    if (googleLoaded) {
+        globals.google = {
+            accounts: {
+                oauth2: {
+                    initTokenClient: (config) => {
+                        calls.initTokenClient.push(config);
+                        fake.tokenConfig = config;
+                        return fake.tokenClient;
                     },
                 },
             },
-        },
-        google: {
-            accounts: {
-                oauth2: {
-                    initTokenClient: (config) => { fake.tokenConfig = config; return fake.tokenClient; },
-                },
-            },
-        },
-    });
+        };
+    }
+    const context = vm.createContext(globals);
     vm.runInContext(AUTH_SOURCE, context);
-    context.gapiLoaded();
-    context.gisLoaded();
+    if (librariesLoaded) context.gapiLoaded();
+    if (googleLoaded) context.gisLoaded();
     await new Promise((resolve) => setImmediate(resolve));
     // 사용자가 구글 팝업에서 한 일을 흉내 낸다
     const user = {
         grants: () => { fake.token = { access_token: 'tok' }; fake.tokenConfig.callback({ access_token: 'tok' }); },
         denies: () => fake.tokenConfig.callback({ error: 'access_denied' }),
         closesPopup: () => fake.tokenConfig.error_callback({ type: 'popup_closed' }),
+        saves: (clientId, apiKey) => { store.google_client_id = clientId; store.google_api_key = apiKey; },
     };
     return { context, calls, fake, user };
 }
@@ -318,5 +336,180 @@ describe('삭제가 중간에 실패했을 때', () => {
         // Then 1건은 이미 삭제됐다고 알린다
         assert.equal(result.error.status, 500);
         assert.equal(result.error.deletedCount, 1);
+    });
+});
+
+describe('인증정보를 저장한 뒤 다시 초기화할 때', () => {
+    it('처음 저장하면 새로고침 없이 바로 등록할 수 있다', async () => {
+        // Given 키 없이 페이지를 연 상태
+        const { context, calls, user } = await loadAuth({ saved: false });
+        // When 키를 저장하고 다시 초기화하면
+        user.saves('client', 'key');
+        const ready = await context.reinitializeGoogleAuth();
+        // Then 준비됐다고 알리고, 등록이 로그인 팝업을 거쳐 끝난다
+        assert.equal(ready, true);
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        user.grants();
+        assert.deepEqual(await settleOrPending(pending), { value: undefined });
+        assert.equal(calls.insert.length, 1);
+    });
+
+    it('Client ID를 바꾸면 새 ID로 로그인 준비를 다시 하고 이전 토큰은 버린다', async () => {
+        // Given 이전 Client ID로 토큰까지 받은 상태
+        const { context, calls, fake, user } = await loadAuth({ token: { access_token: 'old' } });
+        // When 다른 Client ID를 저장하고 다시 초기화하면
+        user.saves('client-2', 'key');
+        await context.reinitializeGoogleAuth();
+        // Then 새 ID로 토큰 클라이언트를 만들고, 다음 호출은 새로 로그인한다
+        assert.equal(calls.initTokenClient.at(-1).client_id, 'client-2');
+        assert.equal(fake.token, null);
+        context.searchEvents('제사');
+        assert.equal(calls.tokenRequests, 1);
+    });
+
+    it('API 키를 바꾸면 discovery는 다시 읽지 않고 키만 바꾼다', async () => {
+        // Given 이미 초기화가 끝난 상태
+        const { context, calls, user } = await loadAuth();
+        // When 다른 API 키를 저장하고 다시 초기화하면
+        user.saves('client', 'key-2');
+        const ready = await context.reinitializeGoogleAuth();
+        // Then init은 처음 한 번뿐이고 새 키로 바뀐다
+        assert.equal(ready, true);
+        assert.equal(calls.init.length, 1);
+        assert.deepEqual(calls.setApiKey, ['key-2']);
+    });
+
+    it('잘못된 키로 초기화에 실패하면 false를 돌려주고 호출은 안내로 실패한다', async () => {
+        // Given 키 없이 연 페이지에서 초기화가 실패하는 키를 저장한 상태
+        const { context, fake, user } = await loadAuth({ saved: false });
+        fake.initError = new Error('API key not valid');
+        user.saves('client', 'bad');
+        // When 다시 초기화하면
+        const ready = await context.reinitializeGoogleAuth();
+        // Then 준비되지 않았다고 알리고, 등록은 인증정보 안내로 끝난다
+        assert.equal(ready, false);
+        const result = await settleOrPending(context.addEventsToCalendar('제사', '', ['2026-03-12']));
+        assert.equal(result.error.name, 'AuthError');
+    });
+
+    it('구글 스크립트가 아직 안 내려받아졌으면 예외 없이 false를 돌려준다', async () => {
+        // Given 구글 스크립트가 아직 없는 상태
+        const { context, user } = await loadAuth({ saved: false, librariesLoaded: false });
+        user.saves('client', 'key');
+        // When 다시 초기화하면 Then false로 끝난다
+        assert.equal(await context.reinitializeGoogleAuth(), false);
+    });
+
+    it('로그인 팝업을 기다리던 요청은 다시 초기화하면 취소로 끝난다', async () => {
+        // Given 등록이 로그인 팝업을 기다리는 중
+        const { context, user } = await loadAuth();
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        // When 인증정보를 다시 저장해 초기화하면
+        user.saves('client-2', 'key');
+        await context.reinitializeGoogleAuth();
+        // Then 기다리던 요청은 인증 오류로 끝난다
+        const result = await settleOrPending(pending);
+        assert.notEqual(result, PENDING);
+        assert.equal(result.error.name, 'AuthError');
+    });
+});
+
+describe('페이지를 열 때 초기화가 실패하면', () => {
+    it('gapi 로드 콜백이 예외를 던지지 않고 준비 안 됨으로 둔다', async () => {
+        // Given 저장된 API 키가 잘못돼 init이 실패하는 상태
+        const { context, fake, user } = await loadAuth({ saved: false });
+        fake.initError = new Error('API key not valid');
+        user.saves('client', 'bad');
+        // When gapi 로드 콜백이 초기화를 시도하면 Then 예외 없이 끝난다
+        await assert.doesNotReject(context.initializeGapiClient());
+        // And 호출은 인증정보 안내로 실패한다
+        context.gisLoaded();
+        const result = await settleOrPending(context.searchEvents('제사'));
+        assert.equal(result.error.name, 'AuthError');
+    });
+});
+
+describe('다시 초기화가 겹치거나 일부만 준비됐을 때', () => {
+    it('init이 끝나기 전에 두 번 저장해도 init은 한 번이고 마지막 키가 적용된다', async () => {
+        // Given 키 없이 연 페이지에서 init 응답이 늦는 상태
+        const { context, calls, fake, user } = await loadAuth({ saved: false });
+        let releaseInit;
+        fake.initGate = new Promise((resolve) => { releaseInit = resolve; });
+        // When 연달아 두 번 저장하면
+        user.saves('client', 'key-1');
+        const first = context.reinitializeGoogleAuth();
+        user.saves('client', 'key-2');
+        const second = context.reinitializeGoogleAuth();
+        releaseInit();
+        // Then 둘 다 준비됐다고 끝나고, init은 한 번, 마지막 키로 바뀐다
+        assert.deepEqual([await first, await second], [true, true]);
+        assert.equal(calls.init.length, 1);
+        assert.deepEqual(calls.setApiKey, ['key-2']);
+    });
+
+    it('이전 Client ID 팝업의 늦은 결과는 새 로그인 요청을 끝내지 않는다', async () => {
+        // Given 이전 클라이언트의 콜백을 잡아 둔 채 다시 초기화하고 새 요청을 시작한 상태
+        const { context, fake, user } = await loadAuth();
+        const oldConfig = fake.tokenConfig;
+        user.saves('client-2', 'key');
+        await context.reinitializeGoogleAuth();
+        const pending = context.searchEvents('제사');
+        // When 이전 팝업에서 승인이나 닫기 결과가 오면
+        oldConfig.callback({ access_token: 'old-client' });
+        oldConfig.error_callback({ type: 'popup_closed' });
+        // Then 새 요청은 그대로 기다린다
+        assert.equal(await settleOrPending(pending), PENDING);
+        // And 새 팝업에서 허용하면 끝난다
+        user.grants();
+        assert.deepEqual(await settleOrPending(pending), { value: [{ id: 'e1' }] });
+    });
+
+    it('gapi만 있고 GIS가 아직 없으면 새 키는 적용하고 준비 안 됨으로 둔다', async () => {
+        // Given gapi는 초기화됐지만 GIS 스크립트는 아직 없는 상태
+        const { context, calls, user } = await loadAuth({ googleLoaded: false });
+        // When API 키를 바꿔 다시 초기화하면
+        user.saves('client', 'key-2');
+        const ready = await context.reinitializeGoogleAuth();
+        // Then 새 키는 적용되고, 준비 안 됨이며, 호출은 안내로 실패한다
+        assert.equal(ready, false);
+        assert.deepEqual(calls.setApiKey, ['key-2']);
+        const result = await settleOrPending(context.searchEvents('제사'));
+        assert.equal(result.error.name, 'AuthError');
+    });
+
+    it('페이지를 열 때 gapiLoaded를 거쳐 init이 실패해도 처리되지 않은 오류가 없다', async () => {
+        // Given 처리되지 않은 Promise 거부를 모으는 상태
+        const unhandled = [];
+        const onUnhandled = (reason) => unhandled.push(reason);
+        process.on('unhandledRejection', onUnhandled);
+        try {
+            const { context, fake, user } = await loadAuth({ saved: false });
+            fake.initError = new Error('API key not valid');
+            user.saves('client', 'bad');
+            // When gapi 로드 콜백으로 초기화가 시작되면
+            context.gapiLoaded();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            // Then 처리되지 않은 거부가 없다
+            assert.deepEqual(unhandled, []);
+        } finally {
+            process.off('unhandledRejection', onUnhandled);
+        }
+    });
+});
+
+describe('다시 초기화가 끝나기 전에 호출이 들어올 때', () => {
+    it('옛 로그인 클라이언트로 팝업을 열지 않고 멈추지 않고 끝난다', async () => {
+        // Given 이미 초기화된 상태에서 API 키만 바꿔 저장한 상태
+        const { context, calls, user } = await loadAuth();
+        user.saves('client', 'key-2');
+        // When 다시 초기화가 끝나기 전에 검색하면
+        const reinit = context.reinitializeGoogleAuth();
+        const search = context.searchEvents('제사');
+        // Then 검색은 팝업 없이 준비 안 됨 안내로 끝나고, 다시 초기화는 준비됨으로 끝난다
+        const result = await settleOrPending(search);
+        assert.notEqual(result, PENDING);
+        assert.equal(result.error.name, 'AuthError');
+        assert.equal(calls.tokenRequests, 0);
+        assert.equal(await reinit, true);
     });
 });
