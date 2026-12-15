@@ -84,3 +84,14 @@ describe('ICS 파일 만들기', () => {
         assert.equal(out[out.length - 1], 'END:VCALENDAR');
     });
 });
+
+describe('종일 일정의 끝 날짜', () => {
+    it('DTEND는 시작일의 다음 날이다 (iCalendar의 끝 날짜는 그날을 포함하지 않음)', () => {
+        // Given 달의 마지막 날과 한 해의 마지막 날
+        // When .ics 내용을 만들면
+        const ics = buildIcsContent('제사', '', ['2026-01-31', '2026-12-31']);
+        // Then 각 DTEND는 다음 날이다
+        assert.deepEqual(ics.match(/DTEND;VALUE=DATE:\d+/g), ['DTEND;VALUE=DATE:20260201', 'DTEND;VALUE=DATE:20270101']);
+        assert.deepEqual(ics.match(/DTSTART;VALUE=DATE:\d+/g), ['DTSTART;VALUE=DATE:20260131', 'DTSTART;VALUE=DATE:20261231']);
+    });
+});

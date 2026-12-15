@@ -159,7 +159,8 @@ async function addEventsToCalendar(title, description, dates) {
             'summary': title,
             'description': description,
             'start': { 'date': date },
-            'end': { 'date': date }
+            // 종일 일정의 끝 날짜는 그날을 포함하지 않으므로 다음 날을 넣는다
+            'end': { 'date': LunarDates.nextDay(date) }
         }
     }), 'registeredCount');
 }
