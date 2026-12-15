@@ -105,18 +105,62 @@ describe('RFC 5545 필수 속성', () => {
     });
 });
 
+describe('같은 날짜가 두 번 들어올 때', () => {
+    it('일정은 하나만 만들어 UID가 겹치지 않는다', () => {
+        const out = lines(build('제사', '', ['2026-03-12', '2026-03-12', '2027-03-31']));
+        assert.equal(out.filter((l) => l === 'BEGIN:VEVENT').length, 2);
+        const uids = out.filter((l) => l.startsWith('UID:'));
+        assert.equal(new Set(uids).size, uids.length);
+    });
+});
+
 describe('텍스트 값 이스케이프', () => {
     it('제목과 설명의 역슬래시·세미콜론·쉼표·줄바꿈을 이스케이프한다', () => {
         // Given 특수문자가 든 제목과 설명
         // When 만들면
         const content = unfold(build('제사, 성묘; 준비\\끝', '첫 줄\r\n둘째 줄\n셋째', ['2026-01-01']));
         // Then RFC 5545 TEXT 규칙대로 바뀐다
-        assert.ok(lines(content).includes('SUMMARY:제사\\, 성묘\; 준비\\\\끝'));
+        assert.ok(lines(content).includes('SUMMARY:제사\\, 성묘\\; 준비\\\\끝'));
         assert.ok(lines(content).includes('DESCRIPTION:첫 줄\\n둘째 줄\\n셋째'));
     });
 });
 
+describe('세미콜론과 쉼표 이스케이프', () => {
+    it('세미콜론은 \\;로 쓴다', () => {
+        assert.ok(lines(build('a;b', '', ['2026-01-01'])).includes('SUMMARY:a\\;b'));
+    });
+
+    it('쉼표는 \\,로 쓴다', () => {
+        assert.ok(lines(build('a,b', '', ['2026-01-01'])).includes('SUMMARY:a\\,b'));
+    });
+});
+
 describe('75옥텟 줄 접기', () => {
+    it('이스케이프한 글자가 접기 경계에 걸려도 이어 붙이면 그대로다', () => {
+        // Given 쉼표와 줄바꿈이 75옥텟 경계 근처에 오는 제목과 설명
+        const title = 'a'.repeat(64) + ',' + 'b'.repeat(20);
+        const description = 'c'.repeat(59) + '\n' + 'd'.repeat(20);
+        // When 만들면
+        const content = build(title, description, ['2026-01-01']);
+        // Then 줄은 75옥텟 이하이고, 이어 붙이면 이스케이프된 값 그대로다
+        for (const line of lines(content)) assert.ok(octets(line) <= 75);
+        assert.ok(lines(unfold(content)).includes(`SUMMARY:${'a'.repeat(64)}\\,${'b'.repeat(20)}`));
+        assert.ok(lines(unfold(content)).includes(`DESCRIPTION:${'c'.repeat(59)}\\n${'d'.repeat(20)}`));
+    });
+
+    it('이모지(4바이트 글자)를 쪼개지 않고 줄마다 75옥텟 이하로 접는다', () => {
+        // Given 이모지가 많이 든 제목
+        const title = '제사🙏'.repeat(15);
+        // When 만들면
+        const content = build(title, '', ['2026-01-01']);
+        // Then 줄마다 75옥텟 이하, 짝 잃은 서로게이트가 없고, 이어 붙이면 원래 제목이다
+        for (const line of lines(content)) {
+            assert.ok(octets(line) <= 75);
+            assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(line), false);
+        }
+        assert.ok(lines(unfold(content)).includes(`SUMMARY:${title}`));
+    });
+
     it('긴 한글 제목은 75옥텟 이하 줄로 접히고, 이어 붙이면 원래 값이 된다', () => {
         // Given 아주 긴 한글 제목
         const title = '할아버지 할머니 제사 준비와 가족 모임 장소 예약 '.repeat(4).trim();

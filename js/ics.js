@@ -20,7 +20,7 @@ const LunarIcs = (function () {
     function escapeText(text) {
         return text
             .replace(/\\/g, '\\\\')
-            .replace(/;/g, '\;')
+            .replace(/;/g, '\\;')
             .replace(/,/g, '\\,')
             .replace(/\r\n|\r|\n/g, '\\n');
     }
@@ -53,14 +53,18 @@ const LunarIcs = (function () {
         return parts.join(`${LINE_BREAK} `);
     }
 
-    // 제목이 같으면 같은 값이 나오는 짧은 해시(FNV-1a 32비트). 같은 제목·날짜는 같은 UID가 된다.
-    function hashText(text) {
-        let hash = 0x811c9dc5;
+    // 제목이 같으면 같은 값이 나오는 해시(FNV-1a 32비트를 시작값 둘로 돌려 16자리). 같은 제목·날짜는 같은 UID가 된다.
+    function fnv1a(text, offsetBasis) {
+        let hash = offsetBasis;
         for (let i = 0; i < text.length; i += 1) {
             hash ^= text.charCodeAt(i);
             hash = Math.imul(hash, 0x01000193) >>> 0;
         }
         return hash.toString(16).padStart(8, '0');
+    }
+
+    function hashText(text) {
+        return fnv1a(text, 0x811c9dc5) + fnv1a(text, 0x050c5d1f);
     }
 
     function buildEvent(title, description, date, stamp) {
@@ -93,7 +97,8 @@ const LunarIcs = (function () {
             'CALSCALE:GREGORIAN',
             'METHOD:PUBLISH',
         ];
-        dates.forEach((date) => lines.push(...buildEvent(title, description, date, stamp)));
+        // 같은 날짜는 같은 일정(같은 UID)이므로 한 번만 넣는다
+        [...new Set(dates)].forEach((date) => lines.push(...buildEvent(title, description, date, stamp)));
         lines.push('END:VCALENDAR');
         return lines.map(foldLine).join(LINE_BREAK);
     }
