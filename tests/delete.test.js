@@ -1,0 +1,124 @@
+// 화면에서 일정을 찾아 한꺼번에 지울 때의 동작 명세 (BDD, jsdom)
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { openPage } = require('./helpers/page.js');
+
+// 페이지 쪽 realm에서 만든 값을 deepEqual 전에 평범한 값으로 바꾼다
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+const EVENTS = [
+    { id: 'e1', start: { date: '2026-03-12' }, summary: '제사' },
+    { id: 'e2', start: { date: '2027-03-31' }, summary: '제사' },
+];
+
+// auth.js 대신 검색·삭제 호출을 기록하는 가짜를 넣는다
+// searchFailures: 차례로 검색이 던질 오류(없으면 EVENTS를 돌려줌)
+function openDeletePage({ confirmAnswer = false, searchFailures = [] } = {}) {
+    const calls = { search: [], delete: [] };
+    const page = openPage({
+        confirmAnswer,
+        globals: {
+            searchEvents: async (keyword, options) => {
+                calls.search.push({ keyword, options });
+                const failure = searchFailures.shift();
+                if (failure) throw failure;
+                return EVENTS;
+            },
+            deleteEvents: async (ids) => { calls.delete.push(ids); },
+            describeError: (err, fallback) => fallback,
+        },
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    return {
+        ...page,
+        calls,
+        async search(keyword) {
+            page.fill({ deleteKeyword: keyword });
+            page.doc.getElementById('searchBtn').click();
+            await settle();
+        },
+        async bulkDelete() {
+            page.doc.getElementById('bulkDeleteBtn').click();
+            await settle();
+        },
+    };
+}
+
+describe('일정 찾기', () => {
+    it('"이 도구로 만든 일정만"은 처음에 켜져 있고, 끄면 예전 일정도 찾는다는 안내가 있다', () => {
+        const page = openDeletePage();
+        const box = page.doc.getElementById('onlyAppEvents');
+        assert.equal(box.checked, true);
+        assert.match(box.closest('label').textContent, /이 도구로 만든 일정만/);
+        assert.match(page.doc.querySelector('.delete-section').textContent, /끄면/);
+    });
+
+    it('켜 둔 채 찾으면 이 도구로 만든 일정만 찾도록 요청한다', async () => {
+        const page = openDeletePage();
+        await page.search('제사');
+        assert.deepEqual(plain(page.calls.search), [{ keyword: '제사', options: { onlyAppEvents: true } }]);
+    });
+
+    it('끄고 찾으면 검색어로만 찾도록 요청한다', async () => {
+        const page = openDeletePage();
+        page.doc.getElementById('onlyAppEvents').checked = false;
+        await page.search('제사');
+        assert.deepEqual(plain(page.calls.search[0].options), { onlyAppEvents: false });
+    });
+});
+
+describe('검색 결과 모두 삭제', () => {
+    it('확인창에 지울 일정 목록을 보여 주고, 취소하면 지우지 않는다', async () => {
+        // Given 두 건을 찾은 상태에서 확인창에 취소로 답하면
+        const page = openDeletePage({ confirmAnswer: false });
+        await page.search('제사');
+        // When 삭제를 누르면
+        await page.bulkDelete();
+        // Then 확인창에 목록이 보이고 아무것도 지우지 않는다
+        assert.equal(page.confirms.length, 1);
+        assert.match(page.confirms[0], /아래 2건을 삭제할까요\?/);
+        assert.match(page.confirms[0], /\[2026-03-12\] 제사\n\[2027-03-31\] 제사/);
+        assert.deepEqual(page.calls.delete, []);
+    });
+
+    it('검색어로만 찾았으면 확인창에 다른 일정이 섞일 수 있다는 경고가 있다', async () => {
+        const page = openDeletePage();
+        page.doc.getElementById('onlyAppEvents').checked = false;
+        await page.search('제사');
+        await page.bulkDelete();
+        assert.match(page.confirms[0], /이 도구로 만들지 않은 일정도 들어 있을 수 있습니다/);
+    });
+
+    it('찾은 뒤 체크박스만 바꿔도 경고는 실제로 찾은 방식을 따른다', async () => {
+        // Given 켜 둔 채 찾고 나서 체크박스를 끈 상태
+        const page = openDeletePage();
+        await page.search('제사');
+        page.doc.getElementById('onlyAppEvents').checked = false;
+        // When 삭제를 누르면
+        await page.bulkDelete();
+        // Then 이 도구로 만든 일정만 찾았으므로 경고가 없다
+        assert.doesNotMatch(page.confirms[0], /이 도구로 만들지 않은/);
+    });
+
+    it('다시 찾다가 실패하면 화면의 이전 목록과 같은 일정으로 확인창을 띄운다', async () => {
+        // Given 첫 검색은 두 건을 찾고, 두 번째 검색은 오류가 나는 상태
+        const page = openDeletePage({ searchFailures: [null, new Error('500')] });
+        await page.search('제사');
+        await page.search('제사');
+        // When 삭제를 누르면
+        await page.bulkDelete();
+        // Then 오류를 알리고, 확인창의 목록은 화면에 남은 목록과 같다
+        assert.equal(page.alerts.length, 1);
+        assert.deepEqual(page.listTexts('searchResultList').slice(1), ['[2026-03-12] 제사', '[2027-03-31] 제사']);
+        assert.match(page.confirms[0], /^아래 2건을 삭제할까요\?.*\n\n\[2026-03-12\] 제사\n\[2027-03-31\] 제사$/);
+    });
+
+    it('확인하면 찾은 일정을 지우고 목록을 비운다', async () => {
+        const page = openDeletePage({ confirmAnswer: true });
+        await page.search('제사');
+        await page.bulkDelete();
+        assert.deepEqual(plain(page.calls.delete), [['e1', 'e2']]);
+        assert.deepEqual(page.listTexts('searchResultList'), []);
+        assert.equal(page.doc.getElementById('bulkDeleteBtn').style.display, 'none');
+    });
+});

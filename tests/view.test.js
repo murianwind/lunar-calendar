@@ -2,7 +2,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { LunarView } = require('../js/view.js');
-const { renderTextList, formatEventLine } = LunarView;
+const { renderTextList, formatEventLine, deleteConfirmMessage } = LunarView;
 
 // innerHTML을 쓰면 바로 실패하는 작은 가짜 DOM
 function createFakeContainer() {
@@ -153,5 +153,40 @@ describe('실제 브라우저 DOM(jsdom)에서 그리기', () => {
         assert.ok(container.textContent.includes(title));
         assert.equal(container.querySelectorAll('strong').length, 1);
         assert.equal(container.querySelectorAll('br').length, 1);
+    });
+});
+
+describe('일괄 삭제 확인 문구', () => {
+    const eventOn = (date, summary) => ({ start: { date }, summary });
+
+    it('지울 일정의 건수와 각 일정을 보여 준다', () => {
+        // Given 검색된 일정 두 건
+        const events = [eventOn('2026-03-12', '제사'), eventOn('2027-03-31', '제사')];
+        // When 확인 문구를 만들면
+        const message = deleteConfirmMessage(events);
+        // Then 건수와 날짜·제목이 줄마다 보인다
+        assert.equal(message, '아래 2건을 삭제할까요? 되돌릴 수 없습니다.\n\n[2026-03-12] 제사\n[2027-03-31] 제사');
+    });
+
+    it('검색어로만 찾은 목록이면 이 도구로 만들지 않은 일정이 섞일 수 있다고 알린다', () => {
+        // Given "이 도구로 만든 일정만"을 끄고 찾은 일정 한 건
+        const events = [eventOn('2026-03-12', '제사')];
+        // When 확인 문구를 만들면
+        const lines = deleteConfirmMessage(events, { onlyAppEvents: false }).split('\n');
+        // Then 머리말 다음 줄에 경고가 있다
+        assert.equal(lines[1], '검색어로만 찾았으므로 이 도구로 만들지 않은 일정도 들어 있을 수 있습니다.');
+        assert.equal(lines[3], '[2026-03-12] 제사');
+    });
+
+    it('20건이 넘으면 앞의 20건만 보이고 나머지 건수를 알린다', () => {
+        // Given 검색된 일정 23건
+        const events = Array.from({ length: 23 }, (_, i) => eventOn(`2026-01-${String(i + 1).padStart(2, '0')}`, `일정${i + 1}`));
+        // When 확인 문구를 만들면
+        const lines = deleteConfirmMessage(events).split('\n');
+        // Then 머리말, 빈 줄, 20건, 나머지 안내 순서다
+        assert.equal(lines[0], '아래 23건을 삭제할까요? 되돌릴 수 없습니다.');
+        assert.equal(lines.length, 2 + 20 + 1);
+        assert.equal(lines[21], '[2026-01-20] 일정20');
+        assert.equal(lines[22], '…외 3건');
     });
 });
