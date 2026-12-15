@@ -17,7 +17,9 @@ const ALLOWED_EXTERNAL_SCRIPTS = [
     'https://accounts.google.com/gsi/client',
 ];
 
-const scriptSources = (html) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
+// src="…", src='…', 따옴표 없는 src=… 를 모두 잡는다
+const scriptSources = (html) => [...html.matchAll(/<script\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+    .map((m) => m[1] ?? m[2] ?? m[3]);
 
 describe('페이지가 불러오는 스크립트', () => {
     for (const page of ['index.html', 'guide.html']) {
@@ -31,6 +33,20 @@ describe('페이지가 불러오는 스크립트', () => {
         });
     }
 
+    it('script 태그 src는 따옴표 종류와 상관없이 모두 읽는다', () => {
+        const html = `<script src="a.js"></script><script src='https://evil.example/b.js'></script><script defer src=//evil.example/c.js></script>`;
+        assert.deepEqual(scriptSources(html), ['a.js', 'https://evil.example/b.js', '//evil.example/c.js']);
+    });
+
+    for (const page of ['index.html', 'guide.html']) {
+        it(`${page}가 불러오는 저장소 안 스크립트 파일은 모두 실제로 있다`, () => {
+            const sources = scriptSources(fs.readFileSync(path.join(ROOT, page), 'utf8'));
+            const local = sources.filter((src) => !/^(https?:)?\/\//.test(src));
+            const missing = local.filter((src) => !fs.existsSync(path.join(ROOT, src)));
+            assert.deepEqual(missing, []);
+        });
+    }
+
     it('index.html은 음력 라이브러리를 저장소 안의 파일로, calendar.js보다 먼저 불러온다', () => {
         const sources = scriptSources(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'));
         const library = sources.indexOf('./vendor/korean-lunar-calendar-0.4.0/korean-lunar-calendar.min.js');
@@ -40,7 +56,8 @@ describe('페이지가 불러오는 스크립트', () => {
 });
 
 describe('저장소에 넣은 korean-lunar-calendar 0.4.0', () => {
-    it('npm에 올라온 0.4.0 파일과 내용이 같다', () => {
+    // 고정한 해시는 npm 레지스트리 0.4.0 묶음의 sha512 무결성을 확인한 뒤 계산했다 (출처는 vendor 폴더 README)
+    it('커밋한 파일이 고정한 해시와 같아, 이후 바뀌지 않았다', () => {
         const digest = crypto.createHash('sha384').update(fs.readFileSync(LIBRARY_FILE)).digest('base64');
         assert.equal(digest, LIBRARY_SHA384);
     });
@@ -63,5 +80,21 @@ describe('저장소에 넣은 korean-lunar-calendar 0.4.0', () => {
         `, context);
         // Then 2026-02-17이다
         assert.deepEqual(JSON.parse(converted), { ok: true, solar: { year: 2026, month: 2, day: 17 } });
+    });
+
+    it('윤달을 구분해 음력 2025년 6월 1일은 6월 25일, 윤6월 1일은 7월 25일로 바꾼다', () => {
+        const context = vm.createContext({});
+        vm.runInContext(fs.readFileSync(LIBRARY_FILE, 'utf8'), context);
+        const converted = vm.runInContext(`
+            const calendar = new KoreanLunarCalendar();
+            [false, true].map((leap) => {
+                calendar.setLunarDate(2025, 6, 1, leap);
+                return calendar.getSolarCalendar();
+            });
+        `, context);
+        assert.deepEqual(JSON.parse(JSON.stringify(converted)), [
+            { year: 2025, month: 6, day: 25 },
+            { year: 2025, month: 7, day: 25 },
+        ]);
     });
 });
