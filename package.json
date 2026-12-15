@@ -1,0 +1,14 @@
+{
+  "name": "lunar-calendar",
+  "private": true,
+  "description": "음력 일정을 구글 캘린더에 등록하거나 .ics로 저장하는 웹 페이지",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
+  }
+}

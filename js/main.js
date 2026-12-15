@@ -38,7 +38,7 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
     cachedDates = getSolarDates(null, month, day, isLeap, count);
-    document.getElementById('previewList').innerHTML = "<strong>변환 결과:</strong><br>" + cachedDates.join('<br>');
+    LunarView.renderTextList(document.getElementById('previewList'), '변환 결과:', cachedDates);
 });
 
 // 구글 캘린더 등록 버튼
@@ -92,11 +92,10 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     foundEvents = await searchEvents(kw);
     const res = document.getElementById('searchResultList');
     if (foundEvents.length === 0) {
-        res.innerHTML = "검색 결과가 없습니다.";
+        LunarView.renderTextList(res, '', ['검색 결과가 없습니다.']);
         document.getElementById('bulkDeleteBtn').style.display = 'none';
     } else {
-        res.innerHTML = `<strong>검색된 일정 (${foundEvents.length}건):</strong><br>` + 
-            foundEvents.map(e => `[${e.start.date || e.start.dateTime}] ${e.summary}`).join('<br>');
+        LunarView.renderTextList(res, `검색된 일정 (${foundEvents.length}건):`, foundEvents.map(LunarView.formatEventLine));
         document.getElementById('bulkDeleteBtn').style.display = 'block';
     }
 });
@@ -111,7 +110,7 @@ document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
     try {
         await deleteEvents(foundEvents.map(e => e.id));
         alert("삭제가 완료되었습니다.");
-        document.getElementById('searchResultList').innerHTML = "";
+        document.getElementById('searchResultList').textContent = '';
         btn.style.display = 'none';
         foundEvents = [];
     } catch (err) {
