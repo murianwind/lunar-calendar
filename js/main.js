@@ -43,16 +43,16 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     const isLeap = document.getElementById('isLeap').checked;
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
+    const request = { month, day, isLeap, count };
     let result;
     try {
-        result = LunarCalendar.getSolarDates({ month, day, isLeap, count });
+        result = LunarCalendar.getSolarDates(request);
     } catch (err) {
         cachedDates = [];
         return alert(err.message);
     }
     cachedDates = result.dates;
-    const warning = LunarCalendar.describeFailures(result.failedYears);
-    const lines = warning ? [...cachedDates, warning] : cachedDates;
+    const lines = LunarCalendar.previewLines(request, result);
     LunarView.renderTextList(document.getElementById('previewList'), '변환 결과:', lines);
 });
 
@@ -62,7 +62,7 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
     const desc = document.getElementById('eventDescription').value;
     const btn = document.getElementById('syncBtn');
     const status = document.getElementById('syncStatus');
-    if (!title || cachedDates.length === 0) return alert("제목 입력과 미리보기를 먼저 완료하세요.");
+    if (!title || cachedDates.length === 0) return alert("제목을 입력하고, 미리보기에서 등록할 날짜가 있는지 확인해 주세요.");
     
     btn.disabled = true;
     status.innerText = "⏳ 등록 중...";
@@ -84,7 +84,7 @@ document.getElementById('downloadIcsBtn').addEventListener('click', () => {
     const desc = document.getElementById('eventDescription').value;
 
     if (!title || cachedDates.length === 0) {
-        return alert("일정 제목을 입력하고 '미리보기'를 먼저 완료해 주세요.");
+        return alert("일정 제목을 입력하고, 미리보기에서 등록할 날짜가 있는지 확인해 주세요.");
     }
 
     const icsContent = LunarIcs.buildContent(title, desc, cachedDates);

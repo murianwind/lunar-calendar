@@ -19,9 +19,14 @@ function loadPage({ withLibrary = true } = {}) {
             context.request = request;
             return JSON.parse(vm.runInContext('JSON.stringify(LunarCalendar.getSolarDates(request))', context));
         },
-        describeFailures(years) {
+        describeFailures(request, years) {
+            context.request = request;
             context.years = years;
-            return vm.runInContext('LunarCalendar.describeFailures(years)', context);
+            return vm.runInContext('LunarCalendar.describeFailures(request, years)', context);
+        },
+        previewLines(request) {
+            context.request = request;
+            return JSON.parse(vm.runInContext('JSON.stringify(LunarCalendar.previewLines(request, LunarCalendar.getSolarDates(request)))', context));
         },
         run(code) {
             return vm.runInContext(code, context);
@@ -80,6 +85,28 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         assert.ok(result.dates[0].startsWith(`${thisYear}-`));
     });
 
+    it('반복 연수가 1 이상의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
+        const page = loadPage();
+        for (const count of [0, -1, 'abc', 1.5]) {
+            assert.throws(
+                () => page.convert({ month: 1, day: 1, isLeap: false, count, startYear: 2026 }),
+                /반복 연수는 1 이상의 정수로 입력하세요/,
+                `count=${count}`,
+            );
+        }
+    });
+
+    it('시작 연도가 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
+        const page = loadPage();
+        for (const startYear of ['abc', 2026.5]) {
+            assert.throws(
+                () => page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear }),
+                /시작 연도는 정수로 입력하세요/,
+                `startYear=${startYear}`,
+            );
+        }
+    });
+
     it('라이브러리를 불러오지 못했으면 안내 문구가 담긴 오류를 낸다', () => {
         // Given 라이브러리 없이 calendar.js만 띄운 페이지
         const page = loadPage({ withLibrary: false });
@@ -101,13 +128,53 @@ describe('Node에서 불러오기', () => {
 
 describe('변환하지 못한 해 안내', () => {
     it('실패한 해가 없으면 빈 문자열이다', () => {
-        assert.equal(loadPage().describeFailures([]), '');
+        assert.equal(loadPage().describeFailures({ month: 1, day: 1 }, []), '');
     });
 
-    it('실패한 해를 모두 적고 이유를 알려 준다', () => {
+    it('그 해 음력에 날짜가 없는 해를 이유와 함께 알린다', () => {
         assert.equal(
-            loadPage().describeFailures([2026, 2027]),
-            '변환하지 못한 해: 2026, 2027 (그 해 음력에 이 날짜가 없거나, 지원 범위인 음력 2050년 11월 18일을 넘었습니다. 이 해들은 등록되지 않습니다.)',
+            loadPage().describeFailures({ month: 6, day: 1 }, [2026, 2027]),
+            '변환하지 못한 해(그 해 음력에 이 날짜가 없음): 2026, 2027. 이 해들은 등록되지 않습니다.',
         );
+    });
+
+    it('지원 범위(음력 2050년 11월 18일)를 넘는 해는 따로 알린다', () => {
+        assert.equal(
+            loadPage().describeFailures({ month: 12, day: 1 }, [2050, 2051]),
+            '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2050, 2051. 이 해들은 등록되지 않습니다.',
+        );
+    });
+
+    it('2050년이라도 11월 18일까지의 날짜는 범위 안으로 보고, 두 이유를 함께 알린다', () => {
+        // Given 윤6월 1일: 2026년은 윤6월이 없고, 2050년은 범위 안이지만 윤6월이 없다
+        assert.equal(
+            loadPage().describeFailures({ month: 6, day: 1 }, [2026, 2050, 2051]),
+            '변환하지 못한 해(그 해 음력에 이 날짜가 없음): 2026, 2050. '
+            + '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2051. 이 해들은 등록되지 않습니다.',
+        );
+    });
+});
+
+describe('미리보기에 보일 줄', () => {
+    it('모두 바뀌면 날짜만 보인다', () => {
+        const lines = loadPage().previewLines({ month: 6, day: 1, isLeap: false, count: 2, startYear: 2025 });
+        assert.deepEqual(lines, ['2025-06-25', '2026-07-14']);
+    });
+
+    it('일부만 바뀌면 날짜 뒤에 실패 안내가 붙는다', () => {
+        const lines = loadPage().previewLines({ month: 2, day: 30, isLeap: false, count: 2, startYear: 2026 });
+        assert.deepEqual(lines, [
+            '2027-04-06',
+            '변환하지 못한 해(그 해 음력에 이 날짜가 없음): 2026. 이 해들은 등록되지 않습니다.',
+        ]);
+    });
+
+    it('하나도 바뀌지 않으면 등록할 날짜가 없다고 먼저 알린다', () => {
+        // Given 윤6월 1일, 윤6월이 없는 2026년부터 2년
+        const lines = loadPage().previewLines({ month: 6, day: 1, isLeap: true, count: 2, startYear: 2026 });
+        assert.deepEqual(lines, [
+            '등록할 수 있는 날짜가 없습니다.',
+            '변환하지 못한 해(그 해 음력에 이 날짜가 없음): 2026, 2027. 이 해들은 등록되지 않습니다.',
+        ]);
     });
 });
