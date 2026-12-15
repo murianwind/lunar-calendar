@@ -11,12 +11,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // 입력 범위 자동 보정
 document.getElementById('lunarMonth').addEventListener('blur', function() {
-    let val = parseInt(this.value);
-    if (val < 1) this.value = 1; if (val > 12) this.value = 12;
+    this.value = LunarCalendar.clampMonth(this.value);
 });
 document.getElementById('lunarDay').addEventListener('blur', function() {
-    let val = parseInt(this.value);
-    if (val < 1) this.value = 1; if (val > 31) this.value = 31;
+    this.value = LunarCalendar.clampDay(this.value);
 });
 
 // 인증정보 저장/삭제

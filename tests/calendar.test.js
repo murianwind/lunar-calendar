@@ -215,3 +215,59 @@ describe('미리보기에 보일 줄', () => {
         ]);
     });
 });
+
+describe('음력 월·일 입력칸 보정', () => {
+    function clamp(kind, value) {
+        const page = loadPage();
+        page.run(`globalThis.value = ${JSON.stringify(value)}`);
+        return page.run(`LunarCalendar.${kind}(value)`);
+    }
+
+    it('월은 1보다 작으면 1, 12보다 크면 12로 맞춘다', () => {
+        assert.equal(clamp('clampMonth', '0'), 1);
+        assert.equal(clamp('clampMonth', '-3'), 1);
+        assert.equal(clamp('clampMonth', '13'), 12);
+        assert.equal(clamp('clampMonth', '7'), 7);
+    });
+
+    it('일은 음력 한 달이 최대 30일이므로 31 이상이면 30으로 맞춘다', () => {
+        assert.equal(clamp('clampDay', '31'), 30);
+        assert.equal(clamp('clampDay', '99'), 30);
+        assert.equal(clamp('clampDay', '30'), 30);
+        assert.equal(clamp('clampDay', '0'), 1);
+        assert.equal(clamp('clampDay', '15'), 15);
+    });
+
+    it('비어 있거나 숫자가 아니면 빈 칸으로 둔다', () => {
+        assert.equal(clamp('clampMonth', ''), '');
+        assert.equal(clamp('clampDay', 'abc'), '');
+    });
+});
+
+describe('음력 월·일 범위 검사', () => {
+    it('일이 31이면 변환하지 않고 안내 문구가 담긴 오류를 낸다', () => {
+        const page = loadPage();
+        assert.throws(
+            () => page.convert({ month: 1, day: 31, isLeap: false, count: 1, startYear: 2026 }),
+            /음력 일은 1~30 사이의 정수로 입력하세요/,
+        );
+    });
+
+    it('월이 1~12 밖이면 안내 문구가 담긴 오류를 낸다', () => {
+        const page = loadPage();
+        for (const month of [0, 13, 'abc']) {
+            assert.throws(
+                () => page.convert({ month, day: 1, isLeap: false, count: 1, startYear: 2026 }),
+                /음력 월은 1~12 사이의 정수로 입력하세요/,
+                `month=${month}`,
+            );
+        }
+    });
+});
+
+describe('index.html 음력 일 입력칸', () => {
+    it('최댓값이 30이다', () => {
+        const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+        assert.match(html, /<input[^>]*id="lunarDay"[^>]*max="30"/);
+    });
+});
