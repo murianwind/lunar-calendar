@@ -45,7 +45,8 @@ const LunarCalendar = (function () {
         return number;
     }
 
-    // 입력칸을 벗어날 때 범위 안으로 맞춘다. 비어 있거나 숫자가 아니면 빈 칸으로 둔다.
+    // 입력칸을 벗어날 때와 미리보기 직전에 범위 안 정수로 맞춘다(소수점 아래는 버림).
+    // 비어 있거나 숫자가 아니면 빈 칸으로 둔다.
     function clampTo(value, range) {
         const number = parseInt(value, 10);
         if (Number.isNaN(number)) return '';

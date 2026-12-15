@@ -36,8 +36,13 @@ document.getElementById('clearAuthBtn').addEventListener('click', () => {
 
 // 미리보기
 document.getElementById('previewBtn').addEventListener('click', () => {
-    const month = document.getElementById('lunarMonth').value;
-    const day = document.getElementById('lunarDay').value;
+    // 입력칸을 벗어나지 않고 바로 눌러도 blur와 같은 보정을 거친다
+    const monthInput = document.getElementById('lunarMonth');
+    const dayInput = document.getElementById('lunarDay');
+    monthInput.value = LunarCalendar.clampMonth(monthInput.value);
+    dayInput.value = LunarCalendar.clampDay(dayInput.value);
+    const month = monthInput.value;
+    const day = dayInput.value;
     const isLeap = document.getElementById('isLeap').checked;
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
