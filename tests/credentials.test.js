@@ -4,11 +4,15 @@ const assert = require('node:assert/strict');
 const { LunarCredentials } = require('../js/credentials.js');
 
 // 브라우저 Storage처럼 동작하는 가짜. entries로 현재 들어 있는 값을 본다.
-function fakeStorage(initial = {}) {
+// failOnSet이면 setItem이 저장소가 가득 찼을 때처럼 예외를 던진다.
+function fakeStorage(initial = {}, { failOnSet = false } = {}) {
     const data = new Map(Object.entries(initial));
     return {
         getItem: (key) => (data.has(key) ? data.get(key) : null),
-        setItem: (key, value) => { data.set(key, String(value)); },
+        setItem: (key, value) => {
+            if (failOnSet) throw new Error('QuotaExceededError');
+            data.set(key, String(value));
+        },
         removeItem: (key) => { data.delete(key); },
         entries: () => Object.fromEntries(data),
     };
@@ -34,6 +38,17 @@ describe('인증정보 저장', () => {
     });
 });
 
+describe('인증정보 저장이 실패할 때', () => {
+    it('고른 곳에 쓰다가 실패하면 다른 곳에 있던 값을 지우지 않고 실패를 알린다', () => {
+        // Given 이 탭에 값이 있고, 이 브라우저 저장소는 쓰기가 막힌 상태
+        const stores = { local: fakeStorage({}, { failOnSet: true }), session: fakeStorage(SAVED) };
+        // When 기억하도록 저장하면
+        assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, true, stores), /QuotaExceededError/);
+        // Then 이 탭의 기존 값은 그대로다
+        assert.deepEqual(stores.session.entries(), SAVED);
+    });
+});
+
 describe('인증정보 읽기', () => {
     it('이 브라우저에 기억해 둔 값이면 기억함으로 읽는다', () => {
         const stores = { local: fakeStorage(SAVED), session: fakeStorage() };
@@ -48,6 +63,18 @@ describe('인증정보 읽기', () => {
     it('아무 데도 없으면 빈 값과 기억 안 함으로 읽는다', () => {
         const stores = { local: fakeStorage(), session: fakeStorage() };
         assert.deepEqual({ ...LunarCredentials.load(stores) }, { clientId: null, apiKey: null, remembered: false });
+    });
+});
+
+describe('한쪽에 값이 일부만 남아 있을 때', () => {
+    it('이 브라우저에 하나만 있고 이 탭에 둘 다 있으면 이 탭의 값을 읽는다', () => {
+        const stores = { local: fakeStorage({ google_client_id: 'stray' }), session: fakeStorage(SAVED) };
+        assert.deepEqual({ ...LunarCredentials.load(stores) }, { clientId: 'client', apiKey: 'key', remembered: false });
+    });
+
+    it('어느 쪽도 둘 다 갖추지 못했으면 이 브라우저에 남은 값이라도 읽는다', () => {
+        const stores = { local: fakeStorage({ google_client_id: 'stray' }), session: fakeStorage() };
+        assert.deepEqual({ ...LunarCredentials.load(stores) }, { clientId: 'stray', apiKey: null, remembered: true });
     });
 });
 

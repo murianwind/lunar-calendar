@@ -17,19 +17,27 @@ const LunarCredentials = (function () {
         storage.removeItem(KEYS.apiKey);
     }
 
-    // 이 브라우저에 기억해 둔 값이 있으면 그것을, 없으면 이 탭의 값을 읽는다
+    const isComplete = (values) => Boolean(values.clientId && values.apiKey);
+    const hasAny = (values) => Boolean(values.clientId || values.apiKey);
+
+    // 두 값이 다 있는 쪽을 먼저 읽는다(이 브라우저 → 이 탭). 어느 쪽도 다 갖추지 못했으면
+    // 남은 값이라도 보여 주도록 일부만 있는 쪽을 같은 순서로 읽는다.
     function load(stores = browserStores()) {
-        const remembered = read(stores.local);
-        if (remembered.clientId || remembered.apiKey) return { ...remembered, remembered: true };
-        return { ...read(stores.session), remembered: false };
+        const local = read(stores.local);
+        const session = read(stores.session);
+        if (isComplete(local)) return { ...local, remembered: true };
+        if (isComplete(session)) return { ...session, remembered: false };
+        if (hasAny(local)) return { ...local, remembered: true };
+        return { ...session, remembered: false };
     }
 
-    // 고른 곳에만 두고 다른 곳의 값은 지워, 두 곳에 서로 다른 값이 남지 않게 한다
+    // 고른 곳에 먼저 쓰고, 성공한 뒤에 다른 곳의 값을 지운다.
+    // 쓰다가 저장소가 막히거나 가득 차 예외가 나면 기존 값은 그대로 남고 예외를 호출한 쪽으로 넘긴다.
     function save({ clientId, apiKey }, remember, stores = browserStores()) {
         const target = remember ? stores.local : stores.session;
-        remove(remember ? stores.session : stores.local);
         target.setItem(KEYS.clientId, clientId);
         target.setItem(KEYS.apiKey, apiKey);
+        remove(remember ? stores.session : stores.local);
     }
 
     function clear(stores = browserStores()) {

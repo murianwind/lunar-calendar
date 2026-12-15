@@ -26,7 +26,12 @@ document.getElementById('saveAuthBtn').addEventListener('click', async () => {
     const apiKey = document.getElementById('apiKey').value.trim();
     if (!clientId || !apiKey) return alert("Client ID와 API 키를 모두 입력해 주세요.");
     const remember = document.getElementById('rememberAuth').checked;
-    LunarCredentials.save({ clientId, apiKey }, remember);
+    try {
+        LunarCredentials.save({ clientId, apiKey }, remember);
+    } catch (err) {
+        console.error('인증정보 저장 실패', err);
+        return alert("인증 정보를 저장하지 못했습니다. 브라우저 저장소가 막혀 있거나 가득 찼는지 확인해 주세요.");
+    }
     const ready = await reinitializeGoogleAuth();
     const where = remember ? "이 브라우저에 기억합니다." : "이 탭을 닫으면 지워집니다.";
     alert(ready
