@@ -496,3 +496,20 @@ describe('다시 초기화가 겹치거나 일부만 준비됐을 때', () => {
         }
     });
 });
+
+describe('다시 초기화가 끝나기 전에 호출이 들어올 때', () => {
+    it('옛 로그인 클라이언트로 팝업을 열지 않고 멈추지 않고 끝난다', async () => {
+        // Given 이미 초기화된 상태에서 API 키만 바꿔 저장한 상태
+        const { context, calls, user } = await loadAuth();
+        user.saves('client', 'key-2');
+        // When 다시 초기화가 끝나기 전에 검색하면
+        const reinit = context.reinitializeGoogleAuth();
+        const search = context.searchEvents('제사');
+        // Then 검색은 팝업 없이 준비 안 됨 안내로 끝나고, 다시 초기화는 준비됨으로 끝난다
+        const result = await settleOrPending(search);
+        assert.notEqual(result, PENDING);
+        assert.equal(result.error.name, 'AuthError');
+        assert.equal(calls.tokenRequests, 0);
+        assert.equal(await reinit, true);
+    });
+});

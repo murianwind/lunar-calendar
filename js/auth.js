@@ -73,20 +73,18 @@ function gisLoaded() {
 // 아직 받아지지 않은 구글 스크립트는 준비 안 됨으로 두고, 스크립트가 받아지면 onload에서 저장된 값으로 준비된다.
 async function reinitializeGoogleAuth() {
     settleTokenRequest({ type: 'reinitialized' });
-    const gapiReady = typeof gapi !== 'undefined' && Boolean(gapi.client);
-    const gisReady = typeof google !== 'undefined';
-    if (gapiReady) {
-        // 다른 Client ID로 받은 토큰일 수 있으니 버린다
-        gapi.client.setToken(null);
-        await initializeGapiClient();
-    } else {
-        gapiInited = false;
-    }
-    if (gisReady) {
+    // gapi 준비가 끝날 때까지 들어오는 호출은 준비 안 됨으로 끝난다. 로그인 클라이언트는 먼저 새로 만든다.
+    gapiInited = false;
+    if (typeof google !== 'undefined') {
         gisLoaded();
     } else {
         gisInited = false;
         tokenClientGeneration += 1;
+    }
+    if (typeof gapi !== 'undefined' && gapi.client) {
+        // 다른 Client ID로 받은 토큰일 수 있으니 버린다
+        gapi.client.setToken(null);
+        await initializeGapiClient();
     }
     return gapiInited && gisInited;
 }
