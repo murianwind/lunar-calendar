@@ -10,12 +10,14 @@ const SCRIPTS = [
     'vendor/korean-lunar-calendar-0.4.0/korean-lunar-calendar.min.js',
     'js/calendar.js',
     'js/view.js',
+    'js/credentials.js',
     'js/main.js',
 ];
 
 // 구글 스크립트와 auth.js 없이 띄운다. auth.js가 주는 함수가 필요하면 globals로 가짜를 넣는다.
 // confirmAnswer: confirm 창에 돌려줄 답. 물어본 글은 confirms에 쌓인다.
-function openPage({ globals = {}, confirmAnswer = false } = {}) {
+// localStorage: 페이지를 열기 전에 이 브라우저에 저장돼 있던 값
+function openPage({ globals = {}, confirmAnswer = false, localStorage = {} } = {}) {
     const dom = new JSDOM(read('index.html'), {
         runScripts: 'outside-only',
         // 페이지가 여는 localStorage는 주소가 있어야 쓸 수 있다
@@ -27,6 +29,9 @@ function openPage({ globals = {}, confirmAnswer = false } = {}) {
     window.alert = (message) => alerts.push(message);
     window.confirm = (message) => { confirms.push(message); return confirmAnswer; };
     Object.assign(window, globals);
+    for (const [key, value] of Object.entries(localStorage)) window.localStorage.setItem(key, value);
+    // DOMContentLoaded에서 하는 일(저장된 인증정보 채우기 등)이 끝난 뒤를 기다릴 때 쓴다
+    const loaded = new Promise((resolve) => window.addEventListener('load', resolve));
     const context = dom.getInternalVMContext();
     // 클래식 스크립트처럼 전역 선언(const 포함)을 다음 스크립트와 나눈다
     for (const file of SCRIPTS) new vm.Script(read(file), { filename: file }).runInContext(context);
@@ -36,7 +41,9 @@ function openPage({ globals = {}, confirmAnswer = false } = {}) {
         .filter((node) => node.nodeName !== 'BR')
         .map((node) => node.textContent);
     return {
+        window,
         doc,
+        loaded,
         alerts,
         confirms,
         listTexts,
