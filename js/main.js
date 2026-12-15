@@ -55,7 +55,7 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
         await addEventsToCalendar(title, desc, cachedDates);
         alert("모든 일정이 등록되었습니다.");
     } catch (err) {
-        alert("등록 중 오류가 발생했습니다.");
+        alert(describeError(err, "등록 중 오류가 발생했습니다."));
     } finally {
         status.innerText = "";
         btn.disabled = false;
@@ -89,7 +89,11 @@ document.getElementById('downloadIcsBtn').addEventListener('click', () => {
 document.getElementById('searchBtn').addEventListener('click', async () => {
     const kw = document.getElementById('deleteKeyword').value;
     if (!kw) return alert("검색어를 입력하세요.");
-    foundEvents = await searchEvents(kw);
+    try {
+        foundEvents = await searchEvents(kw);
+    } catch (err) {
+        return alert(describeError(err, "검색 중 오류가 발생했습니다."));
+    }
     const res = document.getElementById('searchResultList');
     if (foundEvents.length === 0) {
         LunarView.renderTextList(res, '', ['검색 결과가 없습니다.']);
@@ -114,7 +118,7 @@ document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
         btn.style.display = 'none';
         foundEvents = [];
     } catch (err) {
-        alert("삭제 중 오류가 발생했습니다.");
+        alert(describeError(err, "삭제 중 오류가 발생했습니다."));
     } finally {
         status.innerText = "";
         btn.disabled = false;
