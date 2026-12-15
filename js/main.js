@@ -1,5 +1,6 @@
 /* main.js */
 let cachedDates = [];
+const PREVIEW_PLACEHOLDER = '등록될 날짜가 여기에 표시됩니다.';
 let foundEvents = [];
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -43,20 +44,24 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     dayInput.value = LunarCalendar.clampDay(dayInput.value);
     const month = monthInput.value;
     const day = dayInput.value;
+    const startYear = document.getElementById('lunarYear').value.trim();
     const isLeap = document.getElementById('isLeap').checked;
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
-    const request = { month, day, isLeap, count };
+    const request = { month, day, isLeap, count, startYear };
+    const previewList = document.getElementById('previewList');
     let result;
     try {
         result = LunarCalendar.getSolarDates(request);
     } catch (err) {
+        // 앞서 본 목록이 남아 등록할 수 있는 것처럼 보이지 않게, 화면과 등록할 날짜를 함께 비운다
         cachedDates = [];
+        previewList.textContent = PREVIEW_PLACEHOLDER;
         return alert(err.message);
     }
     cachedDates = result.dates;
     const lines = LunarCalendar.previewLines(request, result);
-    LunarView.renderTextList(document.getElementById('previewList'), '변환 결과:', lines);
+    LunarView.renderTextList(previewList, '변환 결과:', lines);
 });
 
 // 구글 캘린더 등록 버튼
