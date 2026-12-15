@@ -62,43 +62,17 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
     }
 });
 
-/**
- * [수정 완료] 파일로 저장 (.ics)
- * DESCRIPTION 필드를 추가하여 설명(태그)이 포함되도록 했습니다.
- */
+// 파일로 저장 (.ics)
 document.getElementById('downloadIcsBtn').addEventListener('click', () => {
     const title = document.getElementById('eventTitle').value;
-    const desc = document.getElementById('eventDescription').value; // 설명값 가져오기
-    
+    const desc = document.getElementById('eventDescription').value;
+
     if (!title || cachedDates.length === 0) {
         return alert("일정 제목을 입력하고 '미리보기'를 먼저 완료해 주세요.");
     }
 
-    let icsContent = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//LunarCalendar//KR",
-        "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH"
-    ];
-
-    cachedDates.forEach(date => {
-        const dateStr = date.replace(/-/g, ""); // 20260312 형식
-        icsContent.push("BEGIN:VEVENT");
-        icsContent.push(`SUMMARY:${title}`);
-        // [추가] DESCRIPTION 항목에 설명/태그 삽입
-        if (desc) {
-            icsContent.push(`DESCRIPTION:${desc}`);
-        }
-        icsContent.push(`DTSTART;VALUE=DATE:${dateStr}`);
-        icsContent.push(`DTEND;VALUE=DATE:${dateStr}`);
-        icsContent.push("TRANSP:TRANSPARENT");
-        icsContent.push("END:VEVENT");
-    });
-
-    icsContent.push("END:VCALENDAR");
-
-    const blob = new Blob([icsContent.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+    const icsContent = buildIcsContent(title, desc, cachedDates);
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
