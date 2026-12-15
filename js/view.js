@@ -2,18 +2,21 @@
 const LunarView = (function () {
     const UNTITLED = '(제목 없음)';
 
-    // 굵은 머리글(있으면)과 항목들을 <br>로 나눠 그린다. 모든 글자는 텍스트 노드로 넣는다.
+    // 굵은 머리글(있으면)과 항목들을 차례로 놓고, 그 사이에 <br>을 넣는다. 모든 글자는 텍스트 노드로 넣는다.
     function renderTextList(container, heading, items) {
         const doc = container.ownerDocument;
-        container.textContent = '';
+        const parts = [];
         if (heading) {
             const strong = doc.createElement('strong');
             strong.textContent = heading;
-            container.appendChild(strong);
+            parts.push(strong);
         }
-        items.forEach((item, index) => {
-            if (heading || index > 0) container.appendChild(doc.createElement('br'));
-            container.appendChild(doc.createTextNode(item));
+        items.forEach((item) => parts.push(doc.createTextNode(item)));
+
+        container.textContent = '';
+        parts.forEach((node, index) => {
+            if (index > 0) container.appendChild(doc.createElement('br'));
+            container.appendChild(node);
         });
     }
 
