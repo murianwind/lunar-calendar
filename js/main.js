@@ -21,8 +21,11 @@ document.getElementById('lunarDay').addEventListener('blur', function() {
 
 // 인증정보 저장/삭제
 document.getElementById('saveAuthBtn').addEventListener('click', async () => {
-    localStorage.setItem('google_client_id', document.getElementById('clientId').value);
-    localStorage.setItem('google_api_key', document.getElementById('apiKey').value);
+    const clientId = document.getElementById('clientId').value.trim();
+    const apiKey = document.getElementById('apiKey').value.trim();
+    if (!clientId || !apiKey) return alert("Client ID와 API 키를 모두 입력해 주세요.");
+    localStorage.setItem('google_client_id', clientId);
+    localStorage.setItem('google_api_key', apiKey);
     const ready = await reinitializeGoogleAuth();
     alert(ready
         ? "인증 정보가 저장되었습니다."

@@ -5,6 +5,10 @@ let gisInited = false;
 // 진행 중인 토큰 요청 { promise, resolve, reject }. 팝업 결과(성공·거부·닫기)가 오면 여기로 끝낸다.
 let pendingTokenRequest = null;
 const HTTP_UNAUTHORIZED = 401;
+// gisLoaded가 토큰 클라이언트를 만들 때마다 1씩 늘린다. 이전 클라이언트의 늦은 콜백을 무시하는 데 쓴다.
+let tokenClientGeneration = 0;
+// gapi 초기화를 하나씩 차례로 돌리는 줄. 겹쳐 불러도 init이 두 번 돌지 않는다.
+let gapiInitQueue = Promise.resolve();
 
 const AUTH_MESSAGES = {
     notReady: '구글 인증정보가 준비되지 않았습니다. Client ID와 API 키를 저장한 뒤 다시 시도해 주세요.',
@@ -23,7 +27,13 @@ function gapiLoaded() {
 }
 
 // 저장된 API 키로 gapi를 준비한다. 이미 discovery를 읽었으면 키만 바꾼다. 실패하면 준비 안 됨으로 둔다.
-async function initializeGapiClient() {
+// 겹쳐 불러도 앞선 초기화가 끝난 뒤 차례로 돈다.
+function initializeGapiClient() {
+    gapiInitQueue = gapiInitQueue.then(runGapiInit);
+    return gapiInitQueue;
+}
+
+async function runGapiInit() {
     gapiInited = false;
     const apiKey = localStorage.getItem('google_api_key');
     if (!apiKey) return;
@@ -42,32 +52,42 @@ async function initializeGapiClient() {
     }
 }
 
-// 저장된 Client ID로 로그인(토큰) 클라이언트를 만든다
+// 저장된 Client ID로 로그인(토큰) 클라이언트를 만든다. 이전에 만든 클라이언트의 콜백은 무시한다.
 function gisLoaded() {
     gisInited = false;
+    const generation = ++tokenClientGeneration;
     const clientId = localStorage.getItem('google_client_id');
     if (!clientId) return;
+    const isCurrent = () => generation === tokenClientGeneration;
     tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: clientId,
         scope: 'https://www.googleapis.com/auth/calendar',
-        callback: (resp) => settleTokenRequest(resp.error ? resp : null),
+        callback: (resp) => { if (isCurrent()) settleTokenRequest(resp.error ? resp : null); },
         // 팝업을 닫거나 열지 못했을 때 GIS가 부르는 콜백
-        error_callback: (err) => settleTokenRequest(err),
+        error_callback: (err) => { if (isCurrent()) settleTokenRequest(err); },
     });
     gisInited = true;
 }
 
-// 인증정보를 저장한 뒤 새로고침 없이 다시 준비한다. 준비되면 true를 돌려준다.
-// 구글 스크립트가 아직 없으면 false이고, 스크립트가 다 받아지면 onload에서 저장된 값으로 준비된다.
+// 인증정보를 저장한 뒤 새로고침 없이 다시 준비한다. 둘 다 준비되면 true를 돌려준다.
+// 아직 받아지지 않은 구글 스크립트는 준비 안 됨으로 두고, 스크립트가 받아지면 onload에서 저장된 값으로 준비된다.
 async function reinitializeGoogleAuth() {
     settleTokenRequest({ type: 'reinitialized' });
-    if (typeof gapi === 'undefined' || !gapi.client || typeof google === 'undefined') {
-        return false;
+    const gapiReady = typeof gapi !== 'undefined' && Boolean(gapi.client);
+    const gisReady = typeof google !== 'undefined';
+    if (gapiReady) {
+        // 다른 Client ID로 받은 토큰일 수 있으니 버린다
+        gapi.client.setToken(null);
+        await initializeGapiClient();
+    } else {
+        gapiInited = false;
     }
-    // 다른 Client ID로 받은 토큰일 수 있으니 버린다
-    gapi.client.setToken(null);
-    await initializeGapiClient();
-    gisLoaded();
+    if (gisReady) {
+        gisLoaded();
+    } else {
+        gisInited = false;
+        tokenClientGeneration += 1;
+    }
     return gapiInited && gisInited;
 }
 
