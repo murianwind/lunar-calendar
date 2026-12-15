@@ -81,36 +81,43 @@ function ensureAccessToken() {
 // 캘린더 API를 부른다. 토큰이 만료돼 401이면 토큰을 비우고 다시 로그인한 뒤 한 번만 다시 보낸다.
 async function callCalendar(send) {
     await ensureAccessToken();
+    const usedToken = gapi.client.getToken();
     try {
         return await send();
     } catch (err) {
         if (!err || err.status !== HTTP_UNAUTHORIZED) throw err;
-        gapi.client.setToken(null);
+        // 그 사이 다른 호출이 새 토큰을 받았으면 그 토큰은 지우지 않는다
+        if (gapi.client.getToken() === usedToken) gapi.client.setToken(null);
         await ensureAccessToken();
         return send();
     }
 }
 
-// 날짜마다 일정을 등록한다. 중간에 실패하면 이미 등록한 건수를 오류의 registeredCount에 담는다.
-async function addEventsToCalendar(title, description, dates) {
-    let registeredCount = 0;
+// 항목마다 차례로 요청한다. 중간에 실패하면 끝난 건수를 오류의 countKey 속성에 담아 다시 던진다.
+async function callCalendarForEach(items, send, countKey) {
+    let doneCount = 0;
     try {
-        for (const date of dates) {
-            await callCalendar(() => gapi.client.calendar.events.insert({
-                'calendarId': 'primary',
-                'resource': {
-                    'summary': title,
-                    'description': description,
-                    'start': { 'date': date },
-                    'end': { 'date': date }
-                }
-            }));
-            registeredCount += 1;
+        for (const item of items) {
+            await callCalendar(() => send(item));
+            doneCount += 1;
         }
     } catch (err) {
-        if (err && typeof err === 'object') err.registeredCount = registeredCount;
+        if (err && typeof err === 'object') err[countKey] = doneCount;
         throw err;
     }
+}
+
+// 날짜마다 일정을 등록한다. 중간에 실패하면 이미 등록한 건수를 오류의 registeredCount에 담는다.
+async function addEventsToCalendar(title, description, dates) {
+    await callCalendarForEach(dates, (date) => gapi.client.calendar.events.insert({
+        'calendarId': 'primary',
+        'resource': {
+            'summary': title,
+            'description': description,
+            'start': { 'date': date },
+            'end': { 'date': date }
+        }
+    }), 'registeredCount');
 }
 
 async function searchEvents(keyword) {
@@ -124,13 +131,12 @@ async function searchEvents(keyword) {
     return response.result.items || [];
 }
 
+// 일정을 하나씩 지운다. 중간에 실패하면 이미 삭제한 건수를 오류의 deletedCount에 담는다.
 async function deleteEvents(eventIds) {
-    for (const id of eventIds) {
-        await callCalendar(() => gapi.client.calendar.events.delete({
-            'calendarId': 'primary',
-            'eventId': id
-        }));
-    }
+    await callCalendarForEach(eventIds, (id) => gapi.client.calendar.events.delete({
+        'calendarId': 'primary',
+        'eventId': id
+    }), 'deletedCount');
 }
 
 // 화면에 보일 오류 문구: 인증 오류는 그 안내를, 그 밖의 오류는 기본 문구를 쓴다

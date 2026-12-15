@@ -119,7 +119,8 @@ document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
         btn.style.display = 'none';
         foundEvents = [];
     } catch (err) {
-        alert(describeError(err, "삭제 중 오류가 발생했습니다."));
+        const done = err && err.deletedCount ? ` (${err.deletedCount}건은 이미 삭제됨)` : '';
+        alert(describeError(err, "삭제 중 오류가 발생했습니다.") + done);
     } finally {
         status.innerText = "";
         btn.disabled = false;

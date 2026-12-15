@@ -21,7 +21,7 @@ async function loadAuth({ saved = true, token = null } = {}) {
     const store = saved ? { google_api_key: 'key', google_client_id: 'client' } : {};
     const calls = { insert: [], list: [], delete: [], tokenRequests: 0 };
     // insertFailures: 차례로 insert가 던질 오류(없으면 성공). 401이면 토큰 만료를 흉내 낸다.
-    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], token };
+    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], listBehaviors: [], deleteFailures: [], token };
     // 실제 GIS처럼 팝업 결과는 initTokenClient에 넘긴 callback·error_callback으로 온다
     fake.tokenClient = {
         requestAccessToken() { calls.tokenRequests += 1; },
@@ -44,10 +44,16 @@ async function loadAuth({ saved = true, token = null } = {}) {
                         },
                         list: async (req) => {
                             calls.list.push(req);
+                            const behavior = fake.listBehaviors.shift();
+                            if (behavior) await behavior();
                             if (fake.listError) throw fake.listError;
                             return { result: { items: [{ id: 'e1' }] } };
                         },
-                        delete: async (req) => { calls.delete.push(req); },
+                        delete: async (req) => {
+                            const failure = fake.deleteFailures.shift();
+                            if (failure) throw failure;
+                            calls.delete.push(req);
+                        },
                     },
                 },
             },
@@ -261,5 +267,56 @@ describe('등록이 중간에 실패했을 때', () => {
         // Then 1건은 이미 등록됐다고 알린다
         assert.equal(result.error.status, 500);
         assert.equal(result.error.registeredCount, 1);
+    });
+});
+
+describe('토큰 만료가 겹치거나 재로그인을 취소했을 때', () => {
+    it('다른 호출이 이미 새 토큰을 받은 뒤 늦게 온 401은 새 토큰을 지우지 않는다', async () => {
+        // Given 만료 토큰으로 검색 A, B를 보냈고, B의 401 응답만 늦게 오는 상태
+        const { context, calls, fake, user } = await loadAuth({ token: { access_token: 'old' } });
+        let releaseB;
+        const gateB = new Promise((resolve) => { releaseB = resolve; });
+        fake.listBehaviors = [
+            async () => { throw { status: 401 }; },
+            async () => { await gateB; throw { status: 401 }; },
+        ];
+        const searchA = context.searchEvents('제사');
+        const searchB = context.searchEvents('제사');
+        await new Promise((resolve) => setImmediate(resolve));
+        // When A가 다시 로그인을 마친 뒤 B의 401이 도착하면
+        user.grants();
+        assert.deepEqual(await settleOrPending(searchA), { value: [{ id: 'e1' }] });
+        releaseB();
+        // Then B는 새 토큰으로 다시 보내 끝나고, 팝업은 한 번만 열렸다
+        assert.deepEqual(await settleOrPending(searchB), { value: [{ id: 'e1' }] });
+        assert.equal(calls.tokenRequests, 1);
+        assert.deepEqual(fake.token, { access_token: 'tok' });
+    });
+
+    it('401 뒤 다시 뜬 로그인 팝업을 닫으면 인증 오류로 끝나고 등록 건수는 남는다', async () => {
+        // Given 첫 날짜는 등록됐고 두 번째 날짜에서 토큰이 만료된 상태
+        const { context, fake, user } = await loadAuth({ token: { access_token: 'old' } });
+        fake.insertFailures = [null, { status: 401 }];
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12', '2027-03-31']);
+        await new Promise((resolve) => setImmediate(resolve));
+        // When 다시 뜬 팝업을 닫으면
+        user.closesPopup();
+        // Then 인증 오류로 끝나고 1건은 이미 등록됐다고 알린다
+        const result = await settleOrPending(pending);
+        assert.equal(result.error.name, 'AuthError');
+        assert.equal(result.error.registeredCount, 1);
+    });
+});
+
+describe('삭제가 중간에 실패했을 때', () => {
+    it('이미 삭제한 건수를 오류에 담아 알린다', async () => {
+        // Given 두 번째 일정 삭제가 서버 오류로 실패하는 상태
+        const { context, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.deleteFailures = [null, { status: 500 }];
+        // When 세 일정을 지우면
+        const result = await settleOrPending(context.deleteEvents(['e1', 'e2', 'e3']));
+        // Then 1건은 이미 삭제됐다고 알린다
+        assert.equal(result.error.status, 500);
+        assert.equal(result.error.deletedCount, 1);
     });
 });
