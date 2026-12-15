@@ -4,13 +4,15 @@ const assert = require('node:assert/strict');
 const { LunarCredentials } = require('../js/credentials.js');
 
 // 브라우저 Storage처럼 동작하는 가짜. entries로 현재 들어 있는 값을 본다.
-// failOnSet이면 setItem이 저장소가 가득 찼을 때처럼 예외를 던진다.
+// failOnSet이면 setItem이 저장소가 가득 찼을 때처럼 예외를 던진다. 숫자면 그 번째(1부터) 호출만 던진다.
 function fakeStorage(initial = {}, { failOnSet = false } = {}) {
     const data = new Map(Object.entries(initial));
+    let setCount = 0;
     return {
         getItem: (key) => (data.has(key) ? data.get(key) : null),
         setItem: (key, value) => {
-            if (failOnSet) throw new Error('QuotaExceededError');
+            setCount += 1;
+            if (failOnSet === true || failOnSet === setCount) throw new Error('QuotaExceededError');
             data.set(key, String(value));
         },
         removeItem: (key) => { data.delete(key); },
@@ -45,6 +47,24 @@ describe('인증정보 저장이 실패할 때', () => {
         // When 기억하도록 저장하면
         assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, true, stores), /QuotaExceededError/);
         // Then 이 탭의 기존 값은 그대로다
+        assert.deepEqual(stores.session.entries(), SAVED);
+    });
+});
+
+describe('두 값을 쓰는 도중 실패할 때', () => {
+    it('첫 값만 쓰고 두 번째에서 실패하면 고른 곳을 쓰기 전 값으로 되돌린다', () => {
+        // Given 이 탭에 옛 값이 있고, 두 번째 쓰기에서 막히는 상태
+        const stores = { local: fakeStorage(), session: fakeStorage(SAVED, { failOnSet: 2 }) };
+        // When 기억하지 않고 새 값을 저장하면
+        assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, false, stores), /QuotaExceededError/);
+        // Then 새 Client ID와 옛 API 키가 섞이지 않고 옛 값이 그대로다
+        assert.deepEqual(stores.session.entries(), SAVED);
+    });
+
+    it('쓰기 전에 비어 있던 곳이면 실패 뒤에도 비어 있다', () => {
+        const stores = { local: fakeStorage({}, { failOnSet: 2 }), session: fakeStorage(SAVED) };
+        assert.throws(() => LunarCredentials.save({ clientId: 'new-client', apiKey: 'new-key' }, true, stores), /QuotaExceededError/);
+        assert.deepEqual(stores.local.entries(), {});
         assert.deepEqual(stores.session.entries(), SAVED);
     });
 });

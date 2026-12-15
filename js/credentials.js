@@ -31,12 +31,25 @@ const LunarCredentials = (function () {
         return { ...session, remembered: false };
     }
 
+    // 저장소에 values를 쓴다. 값이 null이면 그 키를 지운다.
+    function write(storage, values) {
+        for (const [field, key] of Object.entries(KEYS)) {
+            if (values[field] === null) storage.removeItem(key);
+            else storage.setItem(key, values[field]);
+        }
+    }
+
     // 고른 곳에 먼저 쓰고, 성공한 뒤에 다른 곳의 값을 지운다.
-    // 쓰다가 저장소가 막히거나 가득 차 예외가 나면 기존 값은 그대로 남고 예외를 호출한 쪽으로 넘긴다.
+    // 쓰다가 저장소가 막히거나 가득 차 예외가 나면 고른 곳을 쓰기 전 값으로 되돌리고 예외를 호출한 쪽으로 넘긴다.
     function save({ clientId, apiKey }, remember, stores = browserStores()) {
         const target = remember ? stores.local : stores.session;
-        target.setItem(KEYS.clientId, clientId);
-        target.setItem(KEYS.apiKey, apiKey);
+        const previous = read(target);
+        try {
+            write(target, { clientId, apiKey });
+        } catch (err) {
+            write(target, previous);
+            throw err;
+        }
         remove(remember ? stores.session : stores.local);
     }
 
