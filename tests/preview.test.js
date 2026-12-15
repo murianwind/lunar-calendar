@@ -88,6 +88,18 @@ describe('미리보기', () => {
         assert.deepEqual(page.cachedDates(), []);
     });
 
+    it('시작 연도 1000(하한)은 안내 없이 바꾼다', () => {
+        // Given 지원 범위의 첫해인 1000년, 음력 1월 1일, 1년
+        const page = openPage();
+        page.fill({ lunarYear: '1000', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
+        // When 미리보기를 누르면
+        const lines = page.preview();
+        // Then 안내 없이 1000년 날짜가 보이고 등록할 날짜로 남는다
+        assert.deepEqual(page.alerts, []);
+        assert.deepEqual(lines, ['변환 결과:', '1000-02-13']);
+        assert.equal(page.cachedDates().length, 1);
+    });
+
     it('시작 연도가 소수이면 안내한다', () => {
         const page = openPage();
         page.fill({ lunarYear: '2025.5', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
