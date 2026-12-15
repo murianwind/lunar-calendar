@@ -82,6 +82,29 @@ describe('지원 범위가 넓은 DOM 기능만 쓰기', () => {
     });
 });
 
+describe('목록 그리기 경계값', () => {
+    it('머리글도 항목도 없으면 아무것도 그리지 않는다', () => {
+        // Given 빈 목록 칸
+        const container = createFakeContainer();
+        // When 머리글 없이 빈 항목으로 그리면
+        renderTextList(container, '', []);
+        // Then 자식 노드가 없다
+        assert.equal(container.childNodes.length, 0);
+    });
+
+    it('머리글 없이 항목 3개면 줄바꿈은 항목 사이 2개다', () => {
+        // Given 빈 목록 칸
+        const container = createFakeContainer();
+        // When 머리글 없이 항목 3개를 그리면
+        renderTextList(container, '', ['가', '나', '다']);
+        // Then BR은 항목 사이에만 2개 있다
+        assert.deepEqual(
+            container.childNodes.map((n) => n.tagName || n.textContent),
+            ['가', 'BR', '나', 'BR', '다']
+        );
+    });
+});
+
 describe('view.js 공개 범위', () => {
     it('브라우저 전역에는 LunarView 하나만 생긴다', () => {
         // Given 브라우저처럼 module이 없는 빈 전역 환경
