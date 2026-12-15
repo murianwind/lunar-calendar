@@ -114,3 +114,21 @@ describe('일정 한 줄 만들기', () => {
         );
     });
 });
+
+describe('실제 브라우저 DOM(jsdom)에서 그리기', () => {
+    const { JSDOM } = require('jsdom');
+
+    it('HTML 태그가 든 제목은 요소가 아니라 글자로 남는다', () => {
+        // Given 실제 DOM 문서와 목록 칸, 태그가 든 일정 제목
+        const { document } = new JSDOM('<!DOCTYPE html><div id="list"></div>').window;
+        const container = document.getElementById('list');
+        const title = '<img src=x onerror=alert(1)>';
+        // When 목록을 그리면
+        renderTextList(container, '검색 결과:', [title]);
+        // Then img 요소는 생기지 않고, 제목 글자는 그대로 보인다
+        assert.equal(container.querySelector('img'), null);
+        assert.ok(container.textContent.includes(title));
+        assert.equal(container.querySelectorAll('strong').length, 1);
+        assert.equal(container.querySelectorAll('br').length, 1);
+    });
+});
