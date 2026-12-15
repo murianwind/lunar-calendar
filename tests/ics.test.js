@@ -5,6 +5,29 @@ const { buildIcsContent } = require('../js/ics.js');
 
 const lines = (content) => content.split('\r\n');
 
+describe('ics.js 공개 범위', () => {
+    it('buildIcsContent 하나만 내보낸다', () => {
+        // Given / When ics.js를 불러오면
+        const api = require('../js/ics.js');
+        // Then 내보낸 이름은 buildIcsContent뿐이다
+        assert.deepEqual(Object.keys(api), ['buildIcsContent']);
+    });
+
+    it('브라우저에서 불러와도 전역에는 buildIcsContent만 생긴다', () => {
+        // Given 브라우저처럼 module이 없는 빈 전역 환경
+        const vm = require('node:vm');
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const context = vm.createContext({});
+        // When ics.js를 클래식 스크립트로 실행하면
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/ics.js'), 'utf8'), context);
+        // Then buildIcsContent는 쓸 수 있고 도우미 이름은 전역에 없다
+        assert.equal(vm.runInContext('typeof buildIcsContent', context), 'function');
+        assert.equal(vm.runInContext('typeof buildEvent', context), 'undefined');
+        assert.equal(vm.runInContext('typeof LINE_BREAK', context), 'undefined');
+    });
+});
+
 describe('ICS 파일 만들기', () => {
     it('제목과 날짜 두 개가 주어지면 VCALENDAR 안에 일정 두 개를 만든다', () => {
         // Given 제목과 양력 날짜 두 개
@@ -42,6 +65,15 @@ describe('ICS 파일 만들기', () => {
         const out = lines(buildIcsContent('제사', '', ['2026-01-01']));
         // Then DESCRIPTION 줄이 없다
         assert.equal(out.some((l) => l.startsWith('DESCRIPTION')), false);
+    });
+
+    it('제목과 설명의 쉼표·세미콜론·줄바꿈은 지금은 그대로 넣는다 (이스케이프는 #4에서 다룸)', () => {
+        // Given 특수문자가 든 제목과 설명
+        // When 만들면
+        const content = buildIcsContent('제사, 성묘; 준비', '첫 줄\n둘째 줄', ['2026-01-01']);
+        // Then 값이 바뀌지 않고 들어간다
+        assert.ok(content.includes('SUMMARY:제사, 성묘; 준비'));
+        assert.ok(content.includes('DESCRIPTION:첫 줄\n둘째 줄'));
     });
 
     it('날짜가 없으면 일정 없이 달력 머리와 꼬리만 만든다', () => {
