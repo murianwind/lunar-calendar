@@ -114,7 +114,8 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     const kw = document.getElementById('deleteKeyword').value;
     if (!kw) return alert("검색어를 입력하세요.");
     try {
-        foundEvents = await searchEvents(kw);
+        const onlyAppEvents = document.getElementById('onlyAppEvents').checked;
+        foundEvents = await searchEvents(kw, { onlyAppEvents });
     } catch (err) {
         return alert(describeError(err, "검색 중 오류가 발생했습니다."));
     }
@@ -130,7 +131,7 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
 
 // 삭제 버튼
 document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
-    if (!confirm("검색된 모든 일정을 삭제하시겠습니까?")) return;
+    if (!confirm(LunarView.deleteConfirmMessage(foundEvents))) return;
     const btn = document.getElementById('bulkDeleteBtn');
     const status = document.getElementById('deleteStatus');
     btn.disabled = true;

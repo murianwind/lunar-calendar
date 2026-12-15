@@ -9,6 +9,8 @@ const AUTH_SOURCE = fs.readFileSync(path.join(__dirname, '../js/auth.js'), 'utf8
 // 브라우저에서처럼 dates.js를 auth.js보다 먼저 띄운다
 const DATES_SOURCE = fs.readFileSync(path.join(__dirname, '../js/dates.js'), 'utf8');
 const PENDING = Symbol('pending');
+// auth.js가 만든 배열·객체는 다른 realm이라 deepEqual 전에 평범한 값으로 바꾼다
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // Promise가 짧은 시간 안에 끝나지 않으면 PENDING을 돌려준다
 function settleOrPending(promise, ms = 200) {
@@ -26,7 +28,8 @@ async function loadAuth({ saved = true, token = null, librariesLoaded = true, go
     const calls = { insert: [], list: [], delete: [], tokenRequests: 0, init: [], setApiKey: [], initTokenClient: [] };
     // insertFailures: 차례로 insert가 던질 오류(없으면 성공). 401이면 토큰 만료를 흉내 낸다.
     // initError: gapi.client.init이 던질 오류(잘못된 API 키 등)
-    const fake = { tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], listBehaviors: [], deleteFailures: [], token, initError: null, initGate: null };
+    // listPages: 검색 결과 페이지들 [{ items, nextPageToken }]. 오류를 넣으면 그 페이지에서 실패한다.
+    const fake = { listPages: null, tokenConfig: null, tokenClient: null, listError: null, insertFailures: [], listBehaviors: [], deleteFailures: [], token, initError: null, initGate: null };
     // 실제 GIS처럼 팝업 결과는 initTokenClient에 넘긴 callback·error_callback으로 온다
     fake.tokenClient = {
         requestAccessToken() { calls.tokenRequests += 1; },
@@ -44,6 +47,13 @@ async function loadAuth({ saved = true, token = null, librariesLoaded = true, go
                 const behavior = fake.listBehaviors.shift();
                 if (behavior) await behavior();
                 if (fake.listError) throw fake.listError;
+                // listPages가 있으면 pageToken에 맞는 페이지를 돌려준다(첫 페이지는 토큰 없음)
+                if (fake.listPages) {
+                    const index = req.pageToken ? Number(req.pageToken.replace('page', '')) : 0;
+                    const page = fake.listPages[index];
+                    if (page instanceof Error) throw page;
+                    return { result: page };
+                }
                 return { result: { items: [{ id: 'e1' }] } };
             },
             delete: async (req) => {
@@ -184,7 +194,7 @@ describe('인증에 성공했을 때', () => {
         // When 검색하면
         const result = await settleOrPending(context.searchEvents('제사'));
         // Then 팝업 요청 없이 결과를 돌려준다
-        assert.deepEqual(result, { value: [{ id: 'e1' }] });
+        assert.deepEqual(plain(result), { value: [{ id: 'e1' }] });
         assert.equal(calls.tokenRequests, 0);
     });
 });
@@ -231,7 +241,7 @@ describe('로그인 요청이 겹칠 때', () => {
         // Then 팝업은 한 번만 열렸고 둘 다 정상으로 끝난다
         assert.equal(calls.tokenRequests, 1);
         assert.deepEqual(await settleOrPending(register), { value: undefined });
-        assert.deepEqual(await settleOrPending(search), { value: [{ id: 'e1' }] });
+        assert.deepEqual(plain(await settleOrPending(search)), { value: [{ id: 'e1' }] });
     });
 
     it('이미 끝난 로그인에 GIS가 콜백을 또 불러도 예외 없이 무시한다', async () => {
@@ -306,10 +316,10 @@ describe('토큰 만료가 겹치거나 재로그인을 취소했을 때', () =>
         await new Promise((resolve) => setImmediate(resolve));
         // When A가 다시 로그인을 마친 뒤 B의 401이 도착하면
         user.grants();
-        assert.deepEqual(await settleOrPending(searchA), { value: [{ id: 'e1' }] });
+        assert.deepEqual(plain(await settleOrPending(searchA)), { value: [{ id: 'e1' }] });
         releaseB();
         // Then B는 새 토큰으로 다시 보내 끝나고, 팝업은 한 번만 열렸다
-        assert.deepEqual(await settleOrPending(searchB), { value: [{ id: 'e1' }] });
+        assert.deepEqual(plain(await settleOrPending(searchB)), { value: [{ id: 'e1' }] });
         assert.equal(calls.tokenRequests, 1);
         assert.deepEqual(fake.token, { access_token: 'tok' });
     });
@@ -464,7 +474,7 @@ describe('다시 초기화가 겹치거나 일부만 준비됐을 때', () => {
         assert.equal(await settleOrPending(pending), PENDING);
         // And 새 팝업에서 허용하면 끝난다
         user.grants();
-        assert.deepEqual(await settleOrPending(pending), { value: [{ id: 'e1' }] });
+        assert.deepEqual(plain(await settleOrPending(pending)), { value: [{ id: 'e1' }] });
     });
 
     it('gapi만 있고 GIS가 아직 없으면 새 키는 적용하고 준비 안 됨으로 둔다', async () => {
@@ -526,5 +536,60 @@ describe('종일 일정 등록', () => {
         // Then 시작은 그날, 끝은 다음 날이다
         assert.equal(calls.insert[0].resource.start.date, '2026-12-31');
         assert.equal(calls.insert[0].resource.end.date, '2027-01-01');
+    });
+});
+
+describe('이 도구로 등록한 일정의 표시', () => {
+    it('등록하는 일정마다 이 도구가 만들었다는 표시를 비공개 속성으로 붙인다', async () => {
+        // Given 로그인된 상태
+        const { context, calls } = await loadAuth({ token: { access_token: 'tok' } });
+        // When 일정을 등록하면
+        await context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        // Then 일괄 삭제에서 고를 수 있도록 표시가 붙는다
+        const props = calls.insert[0].resource.extendedProperties;
+        assert.equal(props.private.createdBy, 'lunar-calendar');
+    });
+});
+
+describe('일괄 삭제할 일정 검색', () => {
+    const itemsOf = (prefix, count) => Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}` }));
+
+    it('다음 페이지가 있으면 끝까지 따라가 모든 일정을 모은다', async () => {
+        // Given 결과가 세 페이지로 나뉜 검색
+        const { context, calls, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.listPages = [
+            { items: itemsOf('a', 2), nextPageToken: 'page1' },
+            { items: itemsOf('b', 2), nextPageToken: 'page2' },
+            { items: itemsOf('c', 1) },
+        ];
+        // When 검색하면
+        const found = await context.searchEvents('제사');
+        // Then 세 페이지의 일정이 모두 모이고, 페이지마다 다음 토큰으로 요청했다
+        assert.deepEqual(plain(found.map((e) => e.id)), ['a0', 'a1', 'b0', 'b1', 'c0']);
+        assert.deepEqual(calls.list.map((r) => r.pageToken), [undefined, 'page1', 'page2']);
+        assert.ok(calls.list.every((r) => r.maxResults === 2500));
+    });
+
+    it('중간 페이지에서 실패하면 일부만 돌려주지 않고 실패로 끝난다', async () => {
+        // Given 두 번째 페이지에서 오류가 나는 검색
+        const { context, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.listPages = [{ items: itemsOf('a', 2), nextPageToken: 'page1' }, new Error('500')];
+        // When 검색하면
+        const result = await settleOrPending(context.searchEvents('제사'));
+        // Then 일부 결과로 지우지 않도록 실패로 알린다
+        assert.equal(result.error.message, '500');
+    });
+
+    it('따로 정하지 않으면 이 도구로 만든 일정만 찾는다', async () => {
+        const { context, calls } = await loadAuth({ token: { access_token: 'tok' } });
+        await context.searchEvents('제사');
+        assert.equal(calls.list[0].privateExtendedProperty, 'createdBy=lunar-calendar');
+    });
+
+    it('이 도구로 만든 일정만 찾기를 끄면 표시 조건 없이 검색어로만 찾는다', async () => {
+        const { context, calls } = await loadAuth({ token: { access_token: 'tok' } });
+        await context.searchEvents('제사', { onlyAppEvents: false });
+        assert.equal(calls.list[0].privateExtendedProperty, undefined);
+        assert.equal(calls.list[0].q, '제사');
     });
 });

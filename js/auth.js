@@ -5,6 +5,10 @@ let gisInited = false;
 // 진행 중인 토큰 요청 { promise, resolve, reject }. 팝업 결과(성공·거부·닫기)가 오면 여기로 끝낸다.
 let pendingTokenRequest = null;
 const HTTP_UNAUTHORIZED = 401;
+// 이 도구로 등록한 일정에 붙이는 비공개 표시. 일괄 삭제에서 이 도구가 만든 일정만 고를 때 쓴다.
+const APP_EVENT_MARK = { key: 'createdBy', value: 'lunar-calendar' };
+// events.list 한 번에 받을 수 있는 최대 건수
+const EVENTS_PAGE_SIZE = 2500;
 // gisLoaded가 토큰 클라이언트를 만들 때마다 1씩 늘린다. 이전 클라이언트의 늦은 콜백을 무시하는 데 쓴다.
 let tokenClientGeneration = 0;
 // gapi 초기화를 하나씩 차례로 돌리는 줄. 겹쳐 불러도 init이 두 번 돌지 않는다.
@@ -160,20 +164,33 @@ async function addEventsToCalendar(title, description, dates) {
             'description': description,
             'start': { 'date': date },
             // 종일 일정의 끝 날짜는 그날을 포함하지 않으므로 다음 날을 넣는다
-            'end': { 'date': LunarDates.nextDay(date) }
+            'end': { 'date': LunarDates.nextDay(date) },
+            'extendedProperties': { 'private': { [APP_EVENT_MARK.key]: APP_EVENT_MARK.value } }
         }
     }), 'registeredCount');
 }
 
-async function searchEvents(keyword) {
-    const response = await callCalendar(() => gapi.client.calendar.events.list({
+// 오늘 이후의 일정을 검색어로 찾는다. 다음 페이지가 있으면 끝까지 모으고, 한 페이지라도 실패하면 실패로 끝난다.
+// onlyAppEvents가 켜져 있으면(기본) 이 도구가 등록한 표시가 있는 일정만 찾는다.
+async function searchEvents(keyword, { onlyAppEvents = true } = {}) {
+    const request = {
         'calendarId': 'primary',
         'q': keyword,
         'timeMin': (new Date()).toISOString(),
         'showDeleted': false,
-        'singleEvents': true
-    }));
-    return response.result.items || [];
+        'singleEvents': true,
+        'maxResults': EVENTS_PAGE_SIZE
+    };
+    if (onlyAppEvents) request.privateExtendedProperty = `${APP_EVENT_MARK.key}=${APP_EVENT_MARK.value}`;
+    const found = [];
+    let pageToken;
+    do {
+        const pageRequest = pageToken ? { ...request, pageToken } : request;
+        const response = await callCalendar(() => gapi.client.calendar.events.list(pageRequest));
+        found.push(...(response.result.items || []));
+        pageToken = response.result.nextPageToken;
+    } while (pageToken);
+    return found;
 }
 
 // 일정을 하나씩 지운다. 중간에 실패하면 이미 삭제한 건수를 오류의 deletedCount에 담는다.

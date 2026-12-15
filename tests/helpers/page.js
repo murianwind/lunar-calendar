@@ -1,0 +1,50 @@
+// jsdom으로 index.html을 띄우고 화면 스크립트를 페이지처럼 차례로 실행하는 테스트 도우미
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const SCRIPTS = [
+    'vendor/korean-lunar-calendar-0.4.0/korean-lunar-calendar.min.js',
+    'js/calendar.js',
+    'js/view.js',
+    'js/main.js',
+];
+
+// 구글 스크립트와 auth.js 없이 띄운다. auth.js가 주는 함수가 필요하면 globals로 가짜를 넣는다.
+// confirmAnswer: confirm 창에 돌려줄 답. 물어본 글은 confirms에 쌓인다.
+function openPage({ globals = {}, confirmAnswer = false } = {}) {
+    const dom = new JSDOM(read('index.html'), { runScripts: 'outside-only' });
+    const { window } = dom;
+    const alerts = [];
+    const confirms = [];
+    window.alert = (message) => alerts.push(message);
+    window.confirm = (message) => { confirms.push(message); return confirmAnswer; };
+    Object.assign(window, globals);
+    const context = dom.getInternalVMContext();
+    // 클래식 스크립트처럼 전역 선언(const 포함)을 다음 스크립트와 나눈다
+    for (const file of SCRIPTS) new vm.Script(read(file), { filename: file }).runInContext(context);
+    const doc = window.document;
+    const evaluate = (code) => new vm.Script(code).runInContext(context);
+    const listTexts = (id) => [...doc.getElementById(id).childNodes]
+        .filter((node) => node.nodeName !== 'BR')
+        .map((node) => node.textContent);
+    return {
+        doc,
+        alerts,
+        confirms,
+        listTexts,
+        cachedDates: () => JSON.parse(evaluate('JSON.stringify(cachedDates)')),
+        fill(values) {
+            for (const [id, value] of Object.entries(values)) doc.getElementById(id).value = value;
+        },
+        preview() {
+            doc.getElementById('previewBtn').click();
+            return listTexts('previewList');
+        },
+    };
+}
+
+module.exports = { openPage };

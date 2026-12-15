@@ -79,9 +79,11 @@
 
     <div class="delete-section">
         <h3>일정 일괄 삭제</h3>
-        <p style="font-size: 0.85em; color: #666;">등록된 일정을 키워드로 검색하여 한꺼번에 삭제할 수 있습니다.</p>
+        <p style="font-size: 0.85em; color: #666;">등록된 일정을 키워드로 검색하여 한꺼번에 삭제할 수 있습니다. 검색어는 제목·설명 등에 일부만 맞아도 찾으므로, 지우기 전에 목록을 확인해 주세요.</p>
         <input type="text" id="deleteKeyword" placeholder="검색어 입력">
         <button id="searchBtn">일정 찾기</button>
+        <label style="width: auto; margin-left: 10px;"><input type="checkbox" id="onlyAppEvents" checked> 이 도구로 만든 일정만</label>
+        <p style="font-size: 0.85em; color: #666;">끄면 이 기능이 생기기 전에 등록했거나 .ics 파일로 가져온 일정도 찾습니다.</p>
         <div id="searchResultList"></div>
         <button id="bulkDeleteBtn" style="display:none; background-color: #d93025; color: white; border: none;">검색 결과 모두 삭제</button>
         <span id="deleteStatus" class="status-msg" style="color: #d93025;"></span>
