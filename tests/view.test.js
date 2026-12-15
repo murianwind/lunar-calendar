@@ -1,7 +1,8 @@
 // 화면에 목록을 그리는 기능의 동작 명세 (BDD)
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { renderTextList, formatEventLine } = require('../js/view.js');
+const { LunarView } = require('../js/view.js');
+const { renderTextList, formatEventLine } = LunarView;
 
 // innerHTML을 쓰면 바로 실패하는 작은 가짜 DOM
 function createFakeContainer() {
@@ -13,8 +14,10 @@ function createFakeContainer() {
         ownerDocument: doc,
         childNodes: [],
         appendChild(node) { this.childNodes.push(node); return node; },
-        replaceChildren(...nodes) { this.childNodes = [...nodes]; },
     };
+    Object.defineProperty(container, 'textContent', {
+        set(value) { this.childNodes = value ? [doc.createTextNode(value)] : []; },
+    });
     Object.defineProperty(container, 'innerHTML', {
         set() { throw new Error('innerHTML을 쓰면 안 됩니다'); },
         get() { throw new Error('innerHTML을 쓰면 안 됩니다'); },
@@ -59,7 +62,47 @@ describe('검색된 일정 목록 그리기', () => {
     });
 });
 
+describe('지원 범위가 넓은 DOM 기능만 쓰기', () => {
+    it('replaceChildren 없이도 목록을 그린다', () => {
+        // Given replaceChildren이 없는 오래된 브라우저 같은 컨테이너
+        const container = createFakeContainer();
+        assert.equal(container.replaceChildren, undefined);
+        // When 그리면 / Then 오류 없이 그려진다
+        renderTextList(container, '변환 결과:', ['2026-03-12']);
+        assert.equal(container.childNodes.length, 3);
+    });
+
+    it('머리글만 있고 항목이 없으면 굵은 머리글만 남는다', () => {
+        // Given 빈 항목 목록
+        const container = createFakeContainer();
+        // When 그리면
+        renderTextList(container, '변환 결과:', []);
+        // Then STRONG 하나만 있다
+        assert.deepEqual(container.childNodes.map((n) => n.tagName), ['STRONG']);
+    });
+});
+
+describe('view.js 공개 범위', () => {
+    it('브라우저 전역에는 LunarView 하나만 생긴다', () => {
+        // Given 브라우저처럼 module이 없는 빈 전역 환경
+        const vm = require('node:vm');
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const context = vm.createContext({});
+        // When view.js를 클래식 스크립트로 실행하면
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/view.js'), 'utf8'), context);
+        // Then LunarView만 있고 개별 함수 이름은 전역에 없다
+        assert.equal(vm.runInContext('typeof LunarView.renderTextList', context), 'function');
+        assert.equal(vm.runInContext('typeof renderTextList', context), 'undefined');
+        assert.equal(vm.runInContext('typeof formatEventLine', context), 'undefined');
+    });
+});
+
 describe('일정 한 줄 만들기', () => {
+    it('제목이 없는 일정은 undefined 대신 (제목 없음)으로 만든다', () => {
+        assert.equal(formatEventLine({ start: { date: '2026-03-12' } }), '[2026-03-12] (제목 없음)');
+    });
+
     it('종일 일정은 날짜와 제목으로 만든다', () => {
         assert.equal(formatEventLine({ start: { date: '2026-03-12' }, summary: '제사' }), '[2026-03-12] 제사');
     });
