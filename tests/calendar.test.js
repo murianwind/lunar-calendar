@@ -115,6 +115,16 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         assert.deepEqual(result.failedYears, []);
     });
 
+    it('100년 요청이 지원 범위를 넘으면 2051년부터는 실패 목록에 들어가고 오류 없이 끝난다', () => {
+        // Given 음력 1월 1일, 2000년부터 100년
+        const result = loadPage().convert({ month: 1, day: 1, isLeap: false, count: 100, startYear: 2000 });
+        // Then 2000~2050년 51개는 바뀌고, 2051~2099년 49개는 실패한다
+        assert.equal(result.dates.length, 51);
+        assert.equal(result.failedYears.length, 49);
+        assert.equal(result.failedYears[0], 2051);
+        assert.equal(result.failedYears.at(-1), 2099);
+    });
+
     it('라이브러리를 불러오지 못했으면 안내 문구가 담긴 오류를 낸다', () => {
         // Given 라이브러리 없이 calendar.js만 띄운 페이지
         const page = loadPage({ withLibrary: false });
