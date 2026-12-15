@@ -6,10 +6,10 @@ let foundEvents = [];
 let foundOnlyAppEvents = true;
 
 document.addEventListener('DOMContentLoaded', () => {
-    const savedId = localStorage.getItem('google_client_id');
-    const savedKey = localStorage.getItem('google_api_key');
-    if (savedId) document.getElementById('clientId').value = savedId;
-    if (savedKey) document.getElementById('apiKey').value = savedKey;
+    const saved = LunarCredentials.load();
+    if (saved.clientId) document.getElementById('clientId').value = saved.clientId;
+    if (saved.apiKey) document.getElementById('apiKey').value = saved.apiKey;
+    document.getElementById('rememberAuth').checked = saved.remembered;
 });
 
 // 입력 범위 자동 보정
@@ -25,15 +25,21 @@ document.getElementById('saveAuthBtn').addEventListener('click', async () => {
     const clientId = document.getElementById('clientId').value.trim();
     const apiKey = document.getElementById('apiKey').value.trim();
     if (!clientId || !apiKey) return alert("Client ID와 API 키를 모두 입력해 주세요.");
-    localStorage.setItem('google_client_id', clientId);
-    localStorage.setItem('google_api_key', apiKey);
+    const remember = document.getElementById('rememberAuth').checked;
+    try {
+        LunarCredentials.save({ clientId, apiKey }, remember);
+    } catch (err) {
+        console.error('인증정보 저장 실패', err);
+        return alert("인증 정보를 저장하지 못했습니다. 브라우저 저장소가 막혀 있거나 가득 찼는지 확인해 주세요.");
+    }
     const ready = await reinitializeGoogleAuth();
+    const where = remember ? "이 브라우저에 기억합니다." : "이 탭을 닫으면 지워집니다.";
     alert(ready
-        ? "인증 정보가 저장되었습니다."
-        : "인증 정보는 저장했지만 구글 연결을 준비하지 못했습니다. 키가 맞는지 확인하거나 페이지를 새로고침해 주세요.");
+        ? `인증 정보가 저장되었습니다. ${where}`
+        : `인증 정보는 저장했지만 구글 연결을 준비하지 못했습니다. 키가 맞는지 확인하거나 페이지를 새로고침해 주세요. ${where}`);
 });
 document.getElementById('clearAuthBtn').addEventListener('click', () => {
-    localStorage.removeItem('google_client_id'); localStorage.removeItem('google_api_key');
+    LunarCredentials.clear();
     location.reload();
 });
 

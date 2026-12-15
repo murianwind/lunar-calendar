@@ -39,7 +39,7 @@ function initializeGapiClient() {
 
 async function runGapiInit() {
     gapiInited = false;
-    const apiKey = localStorage.getItem('google_api_key');
+    const { apiKey } = LunarCredentials.load();
     if (!apiKey) return;
     try {
         if (gapi.client.calendar) {
@@ -60,7 +60,7 @@ async function runGapiInit() {
 function gisLoaded() {
     gisInited = false;
     const generation = ++tokenClientGeneration;
-    const clientId = localStorage.getItem('google_client_id');
+    const { clientId } = LunarCredentials.load();
     if (!clientId) return;
     const isCurrent = () => generation === tokenClientGeneration;
     tokenClient = google.accounts.oauth2.initTokenClient({

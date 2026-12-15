@@ -8,6 +8,7 @@ const path = require('node:path');
 const AUTH_SOURCE = fs.readFileSync(path.join(__dirname, '../js/auth.js'), 'utf8');
 // 브라우저에서처럼 dates.js를 auth.js보다 먼저 띄운다
 const DATES_SOURCE = fs.readFileSync(path.join(__dirname, '../js/dates.js'), 'utf8');
+const CREDENTIALS_SOURCE = fs.readFileSync(path.join(__dirname, '../js/credentials.js'), 'utf8');
 const PENDING = Symbol('pending');
 // auth.js가 만든 배열·객체는 다른 realm이라 deepEqual 전에 평범한 값으로 바꾼다
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -23,8 +24,11 @@ function settleOrPending(promise, ms = 200) {
 // 브라우저처럼 auth.js를 클래식 스크립트로 띄우고, 구글 라이브러리는 가짜로 넣는다
 // librariesLoaded가 false면 구글 스크립트가 아직 내려받아지지 않은 상태를 흉내 낸다
 // googleLoaded만 false면 gapi는 있고 GIS(google)는 아직 없는 상태다
-async function loadAuth({ saved = true, token = null, librariesLoaded = true, googleLoaded = librariesLoaded } = {}) {
+// savedIn: 인증정보를 둔 곳. 'local'은 이 브라우저에 기억, 'session'은 이 탭에만 둔 경우다.
+async function loadAuth({ savedIn = 'local', saved = true, token = null, librariesLoaded = true, googleLoaded = librariesLoaded } = {}) {
     const store = saved ? { google_api_key: 'key', google_client_id: 'client' } : {};
+    const emptyStore = {};
+    const storageOf = (data) => ({ getItem: (k) => (k in data ? data[k] : null) });
     const calls = { insert: [], list: [], delete: [], tokenRequests: 0, init: [], setApiKey: [], initTokenClient: [] };
     // insertFailures: 차례로 insert가 던질 오류(없으면 성공). 401이면 토큰 만료를 흉내 낸다.
     // initError: gapi.client.init이 던질 오류(잘못된 API 키 등)
@@ -76,7 +80,8 @@ async function loadAuth({ saved = true, token = null, librariesLoaded = true, go
     };
     const globals = {
         console,
-        localStorage: { getItem: (k) => (k in store ? store[k] : null) },
+        localStorage: storageOf(savedIn === 'local' ? store : emptyStore),
+        sessionStorage: storageOf(savedIn === 'session' ? store : emptyStore),
     };
     if (librariesLoaded) {
         globals.gapi = { load: (name, cb) => cb(), client: gapiClient };
@@ -96,6 +101,7 @@ async function loadAuth({ saved = true, token = null, librariesLoaded = true, go
     }
     const context = vm.createContext(globals);
     vm.runInContext(DATES_SOURCE, context);
+    vm.runInContext(CREDENTIALS_SOURCE, context);
     vm.runInContext(AUTH_SOURCE, context);
     if (librariesLoaded) context.gapiLoaded();
     if (googleLoaded) context.gisLoaded();
@@ -591,5 +597,21 @@ describe('일괄 삭제할 일정 검색', () => {
         await context.searchEvents('제사', { onlyAppEvents: false });
         assert.equal(calls.list[0].privateExtendedProperty, undefined);
         assert.equal(calls.list[0].q, '제사');
+    });
+});
+
+describe('이 탭에만 저장한 인증정보', () => {
+    it('기억하지 않고 저장한 Client ID와 API 키로도 로그인 준비를 마치고 등록한다', async () => {
+        // Given 인증정보가 sessionStorage에만 있는 상태
+        const { context, calls, user } = await loadAuth({ savedIn: 'session' });
+        // When 등록하고 팝업에서 허용하면
+        const pending = context.addEventsToCalendar('제사', '', ['2026-03-12']);
+        await new Promise((resolve) => setImmediate(resolve));
+        user.grants();
+        await pending;
+        // Then 그 값으로 준비하고 등록한다
+        assert.equal(calls.init[0].apiKey, 'key');
+        assert.equal(calls.initTokenClient[0].client_id, 'client');
+        assert.equal(calls.insert.length, 1);
     });
 });
