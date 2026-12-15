@@ -22,6 +22,9 @@ const LunarCalendar = (function () {
     }
 
     const FIRST_SUPPORTED_YEAR = 1000;
+    // 음력은 큰달이 30일, 작은달이 29일이다
+    const MONTH_RANGE = { min: 1, max: 12, message: '음력 월은 1~12 사이의 정수로 입력하세요.' };
+    const DAY_RANGE = { min: 1, max: 30, message: '음력 일은 1~30 사이의 정수로 입력하세요.' };
     // 큰 값을 잘못 넣어 탭이 오래 멈추지 않게 막는다
     const MAX_YEARS = 100;
     const COUNT_MESSAGE = `반복 연수는 1~${MAX_YEARS} 사이의 정수로 입력하세요.`;
@@ -34,6 +37,28 @@ const LunarCalendar = (function () {
         const number = Number(value);
         if (!Number.isInteger(number)) throw new RangeError(message);
         return number;
+    }
+
+    function toRanged(value, range) {
+        const number = toInteger(value, range.message);
+        if (number < range.min || number > range.max) throw new RangeError(range.message);
+        return number;
+    }
+
+    // 입력칸을 벗어날 때와 미리보기 직전에 범위 안 정수로 맞춘다(소수점 아래는 버림).
+    // 비어 있거나 숫자가 아니면 빈 칸으로 둔다.
+    function clampTo(value, range) {
+        const number = parseInt(value, 10);
+        if (Number.isNaN(number)) return '';
+        return Math.min(range.max, Math.max(range.min, number));
+    }
+
+    function clampMonth(value) {
+        return clampTo(value, MONTH_RANGE);
+    }
+
+    function clampDay(value) {
+        return clampTo(value, DAY_RANGE);
     }
 
     function toStartYear(value) {
@@ -52,6 +77,8 @@ const LunarCalendar = (function () {
         const years = toInteger(count, COUNT_MESSAGE);
         if (years < 1 || years > MAX_YEARS) throw new RangeError(COUNT_MESSAGE);
         const firstYear = isBlank(startYear) ? new Date().getFullYear() : toStartYear(startYear);
+        const lunarMonth = toRanged(month, MONTH_RANGE);
+        const lunarDay = toRanged(day, DAY_RANGE);
 
         const dates = [];
         const failedYears = [];
@@ -59,7 +86,7 @@ const LunarCalendar = (function () {
             const year = firstYear + i;
             // 실패하면 라이브러리가 앞 해의 양력 값을 그대로 두므로, 해마다 새로 만들고 반환값을 확인한다
             const lunar = new LunarClass();
-            if (lunar.setLunarDate(year, Number(month), Number(day), Boolean(isLeap))) {
+            if (lunar.setLunarDate(year, lunarMonth, lunarDay, Boolean(isLeap))) {
                 dates.push(formatSolar(lunar.getSolarCalendar()));
             } else {
                 failedYears.push(year);
@@ -94,7 +121,7 @@ const LunarCalendar = (function () {
         return warning ? [...lines, warning] : lines;
     }
 
-    return { getSolarDates, describeFailures, previewLines };
+    return { getSolarDates, describeFailures, previewLines, clampMonth, clampDay };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
