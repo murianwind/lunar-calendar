@@ -168,6 +168,16 @@ describe('일괄 삭제 확인 문구', () => {
         assert.equal(message, '아래 2건을 삭제할까요? 되돌릴 수 없습니다.\n\n[2026-03-12] 제사\n[2027-03-31] 제사');
     });
 
+    it('검색어로만 찾은 목록이면 이 도구로 만들지 않은 일정이 섞일 수 있다고 알린다', () => {
+        // Given "이 도구로 만든 일정만"을 끄고 찾은 일정 한 건
+        const events = [eventOn('2026-03-12', '제사')];
+        // When 확인 문구를 만들면
+        const lines = deleteConfirmMessage(events, { onlyAppEvents: false }).split('\n');
+        // Then 머리말 다음 줄에 경고가 있다
+        assert.equal(lines[1], '검색어로만 찾았으므로 이 도구로 만들지 않은 일정도 들어 있을 수 있습니다.');
+        assert.equal(lines[3], '[2026-03-12] 제사');
+    });
+
     it('20건이 넘으면 앞의 20건만 보이고 나머지 건수를 알린다', () => {
         // Given 검색된 일정 23건
         const events = Array.from({ length: 23 }, (_, i) => eventOn(`2026-01-${String(i + 1).padStart(2, '0')}`, `일정${i + 1}`));

@@ -16,7 +16,11 @@ const SCRIPTS = [
 // 구글 스크립트와 auth.js 없이 띄운다. auth.js가 주는 함수가 필요하면 globals로 가짜를 넣는다.
 // confirmAnswer: confirm 창에 돌려줄 답. 물어본 글은 confirms에 쌓인다.
 function openPage({ globals = {}, confirmAnswer = false } = {}) {
-    const dom = new JSDOM(read('index.html'), { runScripts: 'outside-only' });
+    const dom = new JSDOM(read('index.html'), {
+        runScripts: 'outside-only',
+        // 페이지가 여는 localStorage는 주소가 있어야 쓸 수 있다
+        url: 'https://example.test/',
+    });
     const { window } = dom;
     const alerts = [];
     const confirms = [];

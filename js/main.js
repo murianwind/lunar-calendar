@@ -2,6 +2,8 @@
 let cachedDates = [];
 const PREVIEW_PLACEHOLDER = '등록될 날짜가 여기에 표시됩니다.';
 let foundEvents = [];
+// foundEvents를 찾을 때 "이 도구로 만든 일정만"이 켜져 있었는지. 삭제 확인창의 경고에 쓴다.
+let foundOnlyAppEvents = true;
 
 document.addEventListener('DOMContentLoaded', () => {
     const savedId = localStorage.getItem('google_client_id');
@@ -116,6 +118,7 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     try {
         const onlyAppEvents = document.getElementById('onlyAppEvents').checked;
         foundEvents = await searchEvents(kw, { onlyAppEvents });
+        foundOnlyAppEvents = onlyAppEvents;
     } catch (err) {
         return alert(describeError(err, "검색 중 오류가 발생했습니다."));
     }
@@ -131,7 +134,7 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
 
 // 삭제 버튼
 document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
-    if (!confirm(LunarView.deleteConfirmMessage(foundEvents))) return;
+    if (!confirm(LunarView.deleteConfirmMessage(foundEvents, { onlyAppEvents: foundOnlyAppEvents }))) return;
     const btn = document.getElementById('bulkDeleteBtn');
     const status = document.getElementById('deleteStatus');
     btn.disabled = true;
