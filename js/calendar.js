@@ -21,12 +21,23 @@ const LunarCalendar = (function () {
         return `${solar.year}-${m}-${d}`;
     }
 
-    // 시작 연도부터 count년 동안 같은 음력 날짜를 양력으로 바꾼다.
-    // 그 해에 없는 날짜(작은달 30일, 없는 윤달)나 지원 범위 밖은 failedYears에 모은다.
+    const FIRST_SUPPORTED_YEAR = 1000;
+
+    function isBlank(value) {
+        return value === undefined || value === null || value === '';
+    }
+
     function toInteger(value, message) {
         const number = Number(value);
         if (!Number.isInteger(number)) throw new RangeError(message);
         return number;
+    }
+
+    function toStartYear(value) {
+        const message = `시작 연도는 ${FIRST_SUPPORTED_YEAR} 이상의 정수로 입력하세요.`;
+        const year = toInteger(value, message);
+        if (year < FIRST_SUPPORTED_YEAR) throw new RangeError(message);
+        return year;
     }
 
     // 시작 연도부터 count년 동안 같은 음력 날짜를 양력으로 바꾼다.
@@ -37,7 +48,7 @@ const LunarCalendar = (function () {
 
         const years = toInteger(count, '반복 연수는 1 이상의 정수로 입력하세요.');
         if (years < 1) throw new RangeError('반복 연수는 1 이상의 정수로 입력하세요.');
-        const firstYear = startYear ? toInteger(startYear, '시작 연도는 정수로 입력하세요.') : new Date().getFullYear();
+        const firstYear = isBlank(startYear) ? new Date().getFullYear() : toStartYear(startYear);
 
         const dates = [];
         const failedYears = [];
@@ -54,16 +65,18 @@ const LunarCalendar = (function () {
         return { dates, failedYears };
     }
 
-    function isPastSupportedRange(year, month, day) {
+    // 윤달은 같은 번호의 평달 뒤에 오므로, 마지막 지원 달의 윤달은 범위를 넘은 것으로 본다
+    function isPastSupportedRange(year, month, day, isLeap) {
         const last = LAST_SUPPORTED;
         if (year !== last.year) return year > last.year;
-        return month > last.month || (month === last.month && day > last.day);
+        if (month !== last.month) return month > last.month;
+        return isLeap || day > last.day;
     }
 
     // 실패한 해를 "그 해에 날짜가 없음"과 "지원 범위를 넘음"으로 나눠 알린다
-    function describeFailures({ month, day }, failedYears) {
+    function describeFailures({ month, day, isLeap }, failedYears) {
         if (failedYears.length === 0) return '';
-        const past = failedYears.filter((year) => isPastSupportedRange(year, Number(month), Number(day)));
+        const past = failedYears.filter((year) => isPastSupportedRange(year, Number(month), Number(day), Boolean(isLeap)));
         const missing = failedYears.filter((year) => !past.includes(year));
         const parts = [];
         if (missing.length) parts.push(`변환하지 못한 해(그 해 음력에 이 날짜가 없음): ${missing.join(', ')}.`);

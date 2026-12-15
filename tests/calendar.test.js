@@ -74,16 +74,18 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         assert.deepEqual(result, { dates: ['2049-12-25'], failedYears: [2050, 2051] });
     });
 
-    it('시작 연도를 주지 않으면 올해부터 바꾼다', () => {
-        // Given 해마다 있는 음력 1월 1일 (설날은 양력으로도 같은 해 1~2월)
-        const page = loadPage();
-        const thisYear = page.run('new Date().getFullYear()');
-        // When 시작 연도 없이 1년을 바꾸면
-        const result = page.convert({ month: 1, day: 1, isLeap: false, count: 1 });
-        // Then 올해 날짜 하나가 나온다
-        assert.equal(result.dates.length, 1);
-        assert.ok(result.dates[0].startsWith(`${thisYear}-`));
-    });
+    for (const [label, startYear] of [['주지 않으면', undefined], ['null이면', null], ['빈 칸이면', '']]) {
+        it(`시작 연도를 ${label} 올해부터 바꾼다`, () => {
+            // Given 해마다 있는 음력 1월 1일 (설날은 양력으로도 같은 해 1~2월)
+            const page = loadPage();
+            const thisYear = page.run('new Date().getFullYear()');
+            // When 시작 연도 없이 1년을 바꾸면
+            const result = page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear });
+            // Then 올해 날짜 하나가 나온다
+            assert.equal(result.dates.length, 1);
+            assert.ok(result.dates[0].startsWith(`${thisYear}-`));
+        });
+    }
 
     it('반복 연수가 1 이상의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
         const page = loadPage();
@@ -96,12 +98,12 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         }
     });
 
-    it('시작 연도가 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
+    it('시작 연도가 1000 이상의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
         const page = loadPage();
-        for (const startYear of ['abc', 2026.5]) {
+        for (const startYear of ['abc', 2026.5, 0, 999]) {
             assert.throws(
                 () => page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear }),
-                /시작 연도는 정수로 입력하세요/,
+                /시작 연도는 1000 이상의 정수로 입력하세요/,
                 `startYear=${startYear}`,
             );
         }
@@ -152,6 +154,25 @@ describe('변환하지 못한 해 안내', () => {
             '변환하지 못한 해(그 해 음력에 이 날짜가 없음): 2026, 2050. '
             + '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2051. 이 해들은 등록되지 않습니다.',
         );
+    });
+});
+
+describe('2050년 윤달의 실패 이유', () => {
+    it('윤11월은 평11월 뒤라서 2050년이면 지원 범위를 넘은 것으로 본다', () => {
+        assert.equal(
+            loadPage().describeFailures({ month: 11, day: 1, isLeap: true }, [2050]),
+            '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2050. 이 해들은 등록되지 않습니다.',
+        );
+    });
+
+    it('평11월 1일은 2050년에도 범위 안이다 (실제 라이브러리로 확인)', () => {
+        const result = loadPage().convert({ month: 11, day: 1, isLeap: false, count: 1, startYear: 2050 });
+        assert.deepEqual(result.failedYears, []);
+    });
+
+    it('2050년 윤11월은 실제로도 변환에 실패한다', () => {
+        const result = loadPage().convert({ month: 11, day: 1, isLeap: true, count: 1, startYear: 2050 });
+        assert.deepEqual(result, { dates: [], failedYears: [2050] });
     });
 });
 
