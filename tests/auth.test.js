@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const AUTH_SOURCE = fs.readFileSync(path.join(__dirname, '../js/auth.js'), 'utf8');
+// 브라우저에서처럼 dates.js를 auth.js보다 먼저 띄운다
+const DATES_SOURCE = fs.readFileSync(path.join(__dirname, '../js/dates.js'), 'utf8');
 const PENDING = Symbol('pending');
 
 // Promise가 짧은 시간 안에 끝나지 않으면 PENDING을 돌려준다
@@ -83,6 +85,7 @@ async function loadAuth({ saved = true, token = null, librariesLoaded = true, go
         };
     }
     const context = vm.createContext(globals);
+    vm.runInContext(DATES_SOURCE, context);
     vm.runInContext(AUTH_SOURCE, context);
     if (librariesLoaded) context.gapiLoaded();
     if (googleLoaded) context.gisLoaded();
@@ -511,5 +514,17 @@ describe('다시 초기화가 끝나기 전에 호출이 들어올 때', () => {
         assert.equal(result.error.name, 'AuthError');
         assert.equal(calls.tokenRequests, 0);
         assert.equal(await reinit, true);
+    });
+});
+
+describe('종일 일정 등록', () => {
+    it('끝 날짜는 시작일의 다음 날로 보낸다 (구글 캘린더의 끝 날짜는 그날을 포함하지 않음)', async () => {
+        // Given 토큰이 있는 상태
+        const { context, calls } = await loadAuth({ token: { access_token: 'tok' } });
+        // When 한 해의 마지막 날을 등록하면
+        await context.addEventsToCalendar('제사', '', ['2026-12-31']);
+        // Then 시작은 그날, 끝은 다음 날이다
+        assert.equal(calls.insert[0].resource.start.date, '2026-12-31');
+        assert.equal(calls.insert[0].resource.end.date, '2027-01-01');
     });
 });
