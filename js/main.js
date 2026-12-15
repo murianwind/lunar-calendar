@@ -43,10 +43,11 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     dayInput.value = LunarCalendar.clampDay(dayInput.value);
     const month = monthInput.value;
     const day = dayInput.value;
+    const startYear = document.getElementById('lunarYear').value.trim();
     const isLeap = document.getElementById('isLeap').checked;
     const count = parseInt(document.getElementById('repeatYears').value) || 10;
     if (!month || !day) return alert("월과 일을 입력하세요.");
-    const request = { month, day, isLeap, count };
+    const request = { month, day, isLeap, count, startYear };
     let result;
     try {
         result = LunarCalendar.getSolarDates(request);
