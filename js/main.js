@@ -1,5 +1,8 @@
 /* main.js */
+// 미리 본 날짜 전체(.ics 저장에 쓴다)
 let cachedDates = [];
+// 구글 캘린더에 아직 등록하지 않은 날짜. 미리 보면 cachedDates와 같고, 등록이 중간에 실패하면 남은 날짜만 둔다.
+let datesToRegister = [];
 const PREVIEW_PLACEHOLDER = '등록될 날짜가 여기에 표시됩니다.';
 let foundEvents = [];
 // foundEvents를 찾을 때 "이 도구로 만든 일정만"이 켜져 있었는지. 삭제 확인창의 경고에 쓴다.
@@ -64,10 +67,12 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     } catch (err) {
         // 앞서 본 목록이 남아 등록할 수 있는 것처럼 보이지 않게, 화면과 등록할 날짜를 함께 비운다
         cachedDates = [];
+        datesToRegister = [];
         previewList.textContent = PREVIEW_PLACEHOLDER;
         return alert(err.message);
     }
     cachedDates = result.dates;
+    datesToRegister = cachedDates;
     const lines = LunarCalendar.previewLines(request, result);
     LunarView.renderTextList(previewList, '변환 결과:', lines);
 });
@@ -78,21 +83,27 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
     const desc = document.getElementById('eventDescription').value;
     const btn = document.getElementById('syncBtn');
     const status = document.getElementById('syncStatus');
-    if (!title || cachedDates.length === 0) return alert("제목을 입력하고, 미리보기에서 등록할 날짜가 있는지 확인해 주세요.");
-    
+    if (!title || datesToRegister.length === 0) return alert("제목을 입력하고, 미리보기에서 등록할 날짜가 있는지 확인해 주세요.");
+    // 등록하는 동안 다시 미리 봐도 이번 요청의 날짜로 남은 날짜를 계산하도록 잡아 둔다
+    const dates = datesToRegister;
+
     btn.disabled = true;
     status.innerText = "⏳ 등록 중...";
     try {
-        await addEventsToCalendar(title, desc, cachedDates);
+        await addEventsToCalendar(title, desc, dates);
         alert("모든 일정이 등록되었습니다.");
     } catch (err) {
         const registered = (err && err.registeredCount) || 0;
         let done = '';
         if (registered > 0) {
-            // 다시 눌러도 같은 날짜가 두 번 등록되지 않게, 이미 등록한 날짜는 빼고 남은 날짜만 둔다
-            cachedDates = cachedDates.slice(registered);
-            LunarView.renderTextList(document.getElementById('previewList'), '등록하지 못한 날짜:', cachedDates);
-            done = ` (${registered}건은 이미 등록됨. 다시 누르면 남은 ${cachedDates.length}건만 등록합니다.)`;
+            done = ` (${registered}건은 이미 등록됨)`;
+            // 다시 눌러도 같은 날짜가 두 번 등록되지 않게, 이미 등록한 날짜는 빼고 남은 날짜만 둔다.
+            // 그 사이 다른 날짜를 미리 봤으면 새 날짜는 건드리지 않는다.
+            if (datesToRegister === dates) {
+                datesToRegister = dates.slice(registered);
+                LunarView.renderTextList(document.getElementById('previewList'), '등록하지 못한 날짜:', datesToRegister);
+                done = ` (${registered}건은 이미 등록됨. 다시 누르면 남은 ${datesToRegister.length}건만 등록합니다.)`;
+            }
         }
         alert(describeError(err, "등록 중 오류가 발생했습니다.") + done);
     } finally {
@@ -155,19 +166,23 @@ document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
     if (!confirm(LunarView.deleteConfirmMessage(foundEvents, { onlyAppEvents: foundOnlyAppEvents }))) return;
     const btn = document.getElementById('bulkDeleteBtn');
     const status = document.getElementById('deleteStatus');
+    // 지우는 동안 다시 찾아도 이번 요청의 일정으로 목록을 고치도록 잡아 둔다
+    const events = foundEvents;
     btn.disabled = true;
     status.innerText = "⏳ 삭제 중...";
     try {
-        await deleteEvents(foundEvents.map(e => e.id));
+        await deleteEvents(events.map(e => e.id));
         alert("삭제가 완료되었습니다.");
-        document.getElementById('searchResultList').textContent = '';
-        btn.style.display = 'none';
-        foundEvents = [];
+        if (foundEvents === events) {
+            document.getElementById('searchResultList').textContent = '';
+            btn.style.display = 'none';
+            foundEvents = [];
+        }
     } catch (err) {
         const deleted = (err && err.deletedCount) || 0;
-        if (deleted > 0) {
+        if (deleted > 0 && foundEvents === events) {
             // 다시 누르면 이미 지운 일정부터 요청하지 않도록 남은 일정만 둔다
-            foundEvents = foundEvents.slice(deleted);
+            foundEvents = events.slice(deleted);
             renderFoundEvents();
         }
         const done = deleted > 0 ? ` (${deleted}건은 이미 삭제됨)` : '';

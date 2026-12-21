@@ -14,8 +14,10 @@ const EVENTS = [
 // auth.js 대신 검색·삭제 호출을 기록하는 가짜를 넣는다
 // searchFailures: 차례로 검색이 던질 오류(없으면 EVENTS를 돌려줌)
 // deleteFailures: 차례로 삭제가 던질 오류(없으면 성공). 오류에 deletedCount를 담아 중간 실패를 흉내 낸다.
-function openDeletePage({ confirmAnswer = false, searchFailures = [], deleteFailures = [] } = {}) {
+// deleteGate: 주면 첫 삭제가 이 Promise가 끝날 때까지 기다린다(삭제 중에 화면을 조작하는 경우)
+function openDeletePage({ confirmAnswer = false, searchFailures = [], deleteFailures = [], deleteGate = null } = {}) {
     const calls = { search: [], delete: [] };
+    let gate = deleteGate;
     const page = openPage({
         confirmAnswer,
         globals: {
@@ -23,10 +25,11 @@ function openDeletePage({ confirmAnswer = false, searchFailures = [], deleteFail
                 calls.search.push({ keyword, options });
                 const failure = searchFailures.shift();
                 if (failure) throw failure;
-                return EVENTS;
+                return [...EVENTS];
             },
             deleteEvents: async (ids) => {
                 calls.delete.push(ids);
+                if (gate) { const waiting = gate; gate = null; await waiting; }
                 const failure = deleteFailures.shift();
                 if (failure) throw failure;
             },
@@ -147,6 +150,20 @@ describe('삭제가 중간에 실패했을 때', () => {
         assert.deepEqual(plain(page.calls.delete), [['e1', 'e2'], ['e2']]);
         assert.match(page.confirms[1], /아래 1건을 삭제할까요\?/);
         assert.deepEqual(page.listTexts('searchResultList'), []);
+    });
+
+    it('삭제 중에 다시 찾았으면, 실패해도 새 검색 결과는 그대로 둔다', async () => {
+        // Given 두 건을 지우는 중(1건 처리 후 실패 예정)
+        let release;
+        const page = openDeletePage({ confirmAnswer: true, deleteFailures: [partialFailure(1)], deleteGate: new Promise((r) => { release = r; }) });
+        await page.search('제사');
+        page.doc.getElementById('bulkDeleteBtn').click();
+        // When 삭제가 끝나기 전에 다시 찾고, 그 뒤 삭제가 실패하면
+        await page.search('제사');
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // Then 새로 찾은 두 건은 목록에서 빠지지 않는다
+        assert.deepEqual(page.listTexts('searchResultList'), ['검색된 일정 (2건):', '[2026-03-12] 제사', '[2027-03-31] 제사']);
     });
 
     it('하나도 못 지웠으면 목록을 그대로 둔다', async () => {
