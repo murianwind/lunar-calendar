@@ -92,6 +92,11 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
     try {
         await addEventsToCalendar(title, desc, dates);
         alert("모든 일정이 등록되었습니다.");
+        // 중간 실패 뒤 남은 날짜를 마저 등록했으면, 한 번 더 눌러 중복 등록되지 않게 대기 목록을 비운다
+        if (datesToRegister === dates && dates !== cachedDates) {
+            datesToRegister = [];
+            LunarView.renderTextList(document.getElementById('previewList'), '등록을 마친 날짜:', cachedDates);
+        }
     } catch (err) {
         const registered = (err && err.registeredCount) || 0;
         let done = '';
