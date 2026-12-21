@@ -14,6 +14,6 @@
 
 - 구글 로그인(`accounts.google.com/gsi/client`)과 API(`apis.google.com/js/api.js`) 스크립트는 구글이 버전 고정 없이 바꿔 배포하므로 SRI(integrity)를 붙여 고정할 수 없습니다. 구글이 안내하는 방식대로 이 주소에서 직접 불러옵니다.
 - 대신 `index.html`의 콘텐츠 보안 정책(CSP)으로 기본값을 이 사이트로 닫고, 스크립트는 구글 로그인·API 주소, 통신은 `www.googleapis.com`·`content.googleapis.com`·로그인 주소, 프레임은 로그인·API 프록시 주소만 더 허용합니다. 폼 전송은 막습니다. 구글 스크립트가 바뀌거나 변조됐을 때 인증정보를 내보낼 수 있는 경로를 줄이려는 것이며, 페이지 이동(`location`, `window.open`)으로 내보내는 것까지 막지는 못합니다.
-- Client ID와 API 키는 브라우저 저장소에 평문으로 둡니다. **이 브라우저에 기억**은 기본으로 꺼져 있어 이 탭(sessionStorage)에만 두고 탭을 닫으면 지워지며, 켜면 이 브라우저(localStorage)에 남습니다. 어느 쪽이든 같은 페이지에서 도는 스크립트는 읽을 수 있으므로, 공용 PC에서는 기억하기를 끄고 쓰세요.
-- 구글 API 키는 원래 브라우저에 드러나는 값이라 위험은 낮지만, 남이 가져가 쓰지 못하게 Google Cloud 콘솔에서 키를 제한해 두세요. [사용 가이드](https://murianwind.github.io/lunar-calendar/guide.html)(guide.html) 4단계처럼 **API 제한사항**은 Google Calendar API만, **웹사이트 제한사항**은 HTTP 리퍼러로 `https://murianwind.github.io/*`만 허용합니다.
 - 인라인 스크립트와 `onload` 같은 이벤트 속성은 CSP가 막으므로 쓰지 않습니다. 구글 스크립트는 `js/google-loader.js`가 붙입니다.
+- Client ID와 API 키는 브라우저 저장소에 평문으로 둡니다. **이 브라우저에 기억**은 기본으로 꺼져 있어 이 탭(sessionStorage)에만 두고 탭을 닫으면 지워지며, 켜면 이 브라우저(localStorage)에 남습니다. 어느 쪽이든 같은 페이지에서 도는 스크립트는 읽을 수 있으므로, 공용 PC에서는 기억하기를 끄고 쓰세요.
+- 구글 API 키는 원래 브라우저에 드러나는 값이라 위험은 낮지만, 남이 가져가 쓰기 어렵게 Google Cloud 콘솔에서 키를 제한해 두세요. [사용 가이드](https://murianwind.github.io/lunar-calendar/guide.html)(guide.html) 4단계처럼 **API 제한사항**은 Google Calendar API만, **웹사이트 제한사항**은 HTTP 리퍼러로 `https://murianwind.github.io/*`만 허용합니다. 리퍼러 제한은 브라우저 밖에서 우회할 수 있으므로, 키가 새어 나간 것 같으면 콘솔에서 키를 다시 발급하세요.

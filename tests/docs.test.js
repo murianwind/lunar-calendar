@@ -27,11 +27,18 @@ describe('인증정보 저장 위험 안내', () => {
         assert.match(section, /HTTP 리퍼러/);
         assert.match(section, /Google Calendar API/);
         assert.match(section, /guide\.html/);
+        assert.ok(section.includes('https://murianwind.github.io/*'));
+    });
+
+    it('README는 키 제한이 완전한 방어가 아니므로 유출이 의심되면 다시 발급하라고 안내한다', () => {
+        assert.match(section, /어렵게/);
+        assert.match(section, /다시 발급/);
     });
 
     it('사용 가이드에도 같은 키 제한 방법이 있다', () => {
         const guide = read('guide.html');
         assert.match(guide, /HTTP 리퍼러/);
         assert.match(guide, /Google Calendar API/);
+        assert.ok(guide.includes('https://murianwind.github.io/*'));
     });
 });
