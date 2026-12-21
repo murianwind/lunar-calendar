@@ -41,8 +41,30 @@ function allows(sources, url, self = 'https://murianwind.github.io') {
     });
 }
 
+// 지시어가 없으면 브라우저처럼 default-src를 쓴다
+const effective = (policy, directive) => policy[directive] || policy['default-src'] || [];
+
 describe('콘텐츠 보안 정책', () => {
     const { policy, meta, document } = readPolicy(INDEX_HTML);
+
+    it('기본값을 이 사이트로 닫아, 따로 적지 않은 이미지·프레임·글꼴 요청도 다른 곳으로 가지 않는다', () => {
+        assert.deepEqual(policy['default-src'], ["'self'"]);
+        for (const directive of ['img-src', 'frame-src', 'font-src', 'media-src', 'style-src']) {
+            assert.ok(!allows(effective(policy, directive), 'https://evil.example/?k=key'), `${directive}가 evil.example을 막아야 한다`);
+        }
+    });
+
+    it('프레임은 구글 로그인과 API 프록시만 허용한다', () => {
+        assert.deepEqual(policy['frame-src'], ['https://accounts.google.com', 'https://content.googleapis.com']);
+    });
+
+    it('스타일은 이 사이트와 인라인(페이지의 style 속성), 구글 로그인 스타일만 허용한다', () => {
+        assert.deepEqual(policy['style-src'], ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style']);
+    });
+
+    it('폼은 어디로도 보내지 않는다', () => {
+        assert.deepEqual(policy['form-action'], ["'none'"]);
+    });
 
     it('다른 요소보다 먼저 head 맨 앞쪽에 둔다', () => {
         // 정책은 meta 뒤에 나오는 요소에만 적용되므로 charset 다음에 바로 둔다
@@ -54,12 +76,15 @@ describe('콘텐츠 보안 정책', () => {
     });
 
     it('통신은 이 사이트와 구글 API·로그인 주소로만 한다', () => {
-        assert.deepEqual(policy['connect-src'], ["'self'", 'https://*.googleapis.com', 'https://accounts.google.com']);
+        assert.deepEqual(policy['connect-src'], ["'self'", 'https://www.googleapis.com', 'https://content.googleapis.com', 'https://accounts.google.com']);
         // 캘린더 API(discovery, 일정 요청)는 허용되고, 다른 곳으로 보내는 요청은 막힌다
         assert.ok(allows(policy['connect-src'], 'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'));
         assert.ok(allows(policy['connect-src'], 'https://content.googleapis.com/calendar/v3/calendars/primary/events'));
         assert.ok(!allows(policy['connect-src'], 'https://evil.example/steal'));
         assert.ok(!allows(policy['connect-src'], 'https://googleapis.com.evil.example/x'));
+        // 누구나 버킷을 만들 수 있는 구글 저장소 주소도 막힌다
+        assert.ok(!allows(policy['connect-src'], 'https://storage.googleapis.com/bucket/x'));
+        assert.ok(!allows(policy['connect-src'], 'https://firebasestorage.googleapis.com/v0/b/x'));
     });
 
     it('플러그인 객체와 base 주소 바꾸기는 막는다', () => {
