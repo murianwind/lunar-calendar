@@ -75,6 +75,20 @@ describe('등록이 중간에 실패했을 때', () => {
         assert.deepEqual(plain(page.calls.register), [previewed, previewed.slice(1)]);
     });
 
+    it('다시 눌렀을 때도 중간에 실패하면 또 남은 날짜만 두고, 마지막에 모두 마치면 전체 날짜를 보인다', async () => {
+        // Given 3건 중 1건 등록 후 실패하고, 다시 눌러 1건 더 등록한 뒤 또 실패한 상태
+        const page = openRegisterPage({ registerFailures: [partialFailure(1), partialFailure(1)] });
+        page.fill({ eventTitle: '제사', lunarYear: '2026', lunarMonth: '1', lunarDay: '24', repeatYears: '3' });
+        const previewed = page.preview().slice(1);
+        await page.register();
+        await page.register();
+        // When 한 번 더 누르면
+        await page.register();
+        // Then 마지막 1건만 요청하고, 등록을 마친 날짜로 3건이 모두 보인다
+        assert.deepEqual(plain(page.calls.register), [previewed, previewed.slice(1), previewed.slice(2)]);
+        assert.deepEqual(page.listTexts('previewList'), ['등록을 마친 날짜:', ...previewed]);
+    });
+
     it('등록 중에 다른 날짜를 미리 봤으면, 실패해도 새 날짜는 그대로 둔다', async () => {
         // Given 세 해를 등록하는 중(1건 처리 후 실패 예정)
         let release;
