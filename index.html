@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <!-- 구글 스크립트가 바뀌거나 변조돼도 인증정보를 다른 곳으로 보내지 못하게, 스크립트와 통신을 이 사이트와 구글 주소로 제한한다 -->
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self' https://apis.google.com https://accounts.google.com; connect-src 'self' https://*.googleapis.com https://accounts.google.com; object-src 'none'; base-uri 'self'">
     <title>음력 달력 구글 연동</title>
     <style>
         body { font-family: sans-serif; padding: 20px; line-height: 1.6; max-width: 800px; margin: 0 auto; }
@@ -101,7 +103,6 @@
     <script src="./js/credentials.js"></script>
     <script src="./js/auth.js"></script>
     <script src="./js/main.js"></script>
-    <script async defer src="https://apis.google.com/js/api.js" onload="gapiLoaded()"></script>
-    <script async defer src="https://accounts.google.com/gsi/client" onload="gisLoaded()"></script>
+    <script src="./js/google-loader.js"></script>
 </body>
 </html>

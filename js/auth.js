@@ -77,7 +77,7 @@ function gisLoaded() {
 }
 
 // 인증정보를 저장한 뒤 새로고침 없이 다시 준비한다. 둘 다 준비되면 true를 돌려준다.
-// 아직 받아지지 않은 구글 스크립트는 준비 안 됨으로 두고, 스크립트가 받아지면 onload에서 저장된 값으로 준비된다.
+// 아직 받아지지 않은 구글 스크립트는 준비 안 됨으로 두고, 스크립트가 받아지면 google-loader.js가 부르는 준비 함수에서 저장된 값으로 준비된다.
 async function reinitializeGoogleAuth() {
     settleTokenRequest({ type: 'reinitialized' });
     // gapi 준비가 끝날 때까지 들어오는 호출은 준비 안 됨으로 끝난다. 로그인 클라이언트는 먼저 새로 만든다.
