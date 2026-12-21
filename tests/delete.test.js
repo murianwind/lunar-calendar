@@ -13,7 +13,8 @@ const EVENTS = [
 
 // auth.js 대신 검색·삭제 호출을 기록하는 가짜를 넣는다
 // searchFailures: 차례로 검색이 던질 오류(없으면 EVENTS를 돌려줌)
-function openDeletePage({ confirmAnswer = false, searchFailures = [] } = {}) {
+// deleteFailures: 차례로 삭제가 던질 오류(없으면 성공). 오류에 deletedCount를 담아 중간 실패를 흉내 낸다.
+function openDeletePage({ confirmAnswer = false, searchFailures = [], deleteFailures = [] } = {}) {
     const calls = { search: [], delete: [] };
     const page = openPage({
         confirmAnswer,
@@ -24,7 +25,11 @@ function openDeletePage({ confirmAnswer = false, searchFailures = [] } = {}) {
                 if (failure) throw failure;
                 return EVENTS;
             },
-            deleteEvents: async (ids) => { calls.delete.push(ids); },
+            deleteEvents: async (ids) => {
+                calls.delete.push(ids);
+                const failure = deleteFailures.shift();
+                if (failure) throw failure;
+            },
             describeError: (err, fallback) => fallback,
         },
     });
@@ -120,5 +125,34 @@ describe('검색 결과 모두 삭제', () => {
         assert.deepEqual(plain(page.calls.delete), [['e1', 'e2']]);
         assert.deepEqual(page.listTexts('searchResultList'), []);
         assert.equal(page.doc.getElementById('bulkDeleteBtn').style.display, 'none');
+    });
+});
+
+describe('삭제가 중간에 실패했을 때', () => {
+    const partialFailure = (deletedCount) => Object.assign(new Error('500'), { status: 500, deletedCount });
+
+    it('이미 지운 일정은 목록에서 빼고, 다시 누르면 남은 일정만 지운다', async () => {
+        // Given 두 건을 찾았고, 첫 삭제 시도는 1건을 지운 뒤 실패하는 상태
+        const page = openDeletePage({ confirmAnswer: true, deleteFailures: [partialFailure(1)] });
+        await page.search('제사');
+        // When 삭제를 누르면
+        await page.bulkDelete();
+        // Then 이미 지운 건수를 알리고, 화면에는 남은 1건만 보이며 삭제 버튼은 남아 있다
+        assert.match(page.alerts[0], /1건은 이미 삭제됨/);
+        assert.deepEqual(page.listTexts('searchResultList'), ['검색된 일정 (1건):', '[2027-03-31] 제사']);
+        assert.notEqual(page.doc.getElementById('bulkDeleteBtn').style.display, 'none');
+        // When 다시 삭제를 누르면
+        await page.bulkDelete();
+        // Then 남은 일정만 지우도록 요청하고, 확인창도 남은 1건만 묻는다
+        assert.deepEqual(plain(page.calls.delete), [['e1', 'e2'], ['e2']]);
+        assert.match(page.confirms[1], /아래 1건을 삭제할까요\?/);
+        assert.deepEqual(page.listTexts('searchResultList'), []);
+    });
+
+    it('하나도 못 지웠으면 목록을 그대로 둔다', async () => {
+        const page = openDeletePage({ confirmAnswer: true, deleteFailures: [partialFailure(0)] });
+        await page.search('제사');
+        await page.bulkDelete();
+        assert.deepEqual(page.listTexts('searchResultList'), ['검색된 일정 (2건):', '[2026-03-12] 제사', '[2027-03-31] 제사']);
     });
 });

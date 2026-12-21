@@ -5,6 +5,8 @@ let gisInited = false;
 // 진행 중인 토큰 요청 { promise, resolve, reject }. 팝업 결과(성공·거부·닫기)가 오면 여기로 끝낸다.
 let pendingTokenRequest = null;
 const HTTP_UNAUTHORIZED = 401;
+// 지우려는 일정이 이미 없을 때 캘린더 API가 돌려주는 상태 코드. 앞선 시도에서 지운 일정이므로 삭제 성공으로 본다.
+const ALREADY_DELETED_STATUSES = [404, 410];
 // 이 도구로 등록한 일정에 붙이는 비공개 표시. 일괄 삭제에서 이 도구가 만든 일정만 고를 때 쓴다.
 const APP_EVENT_MARK = { key: 'createdBy', value: 'lunar-calendar' };
 // events.list 한 번에 받을 수 있는 최대 건수
@@ -193,12 +195,16 @@ async function searchEvents(keyword, { onlyAppEvents = true } = {}) {
     return found;
 }
 
-// 일정을 하나씩 지운다. 중간에 실패하면 이미 삭제한 건수를 오류의 deletedCount에 담는다.
+// 일정을 하나씩 지운다. 이미 없는 일정(404·410)은 지운 것으로 본다.
+// 중간에 실패하면 이미 삭제한 건수를 오류의 deletedCount에 담는다.
 async function deleteEvents(eventIds) {
-    await callCalendarForEach(eventIds, (id) => gapi.client.calendar.events.delete({
-        'calendarId': 'primary',
-        'eventId': id
-    }), 'deletedCount');
+    await callCalendarForEach(eventIds, async (id) => {
+        try {
+            await gapi.client.calendar.events.delete({ 'calendarId': 'primary', 'eventId': id });
+        } catch (err) {
+            if (!err || !ALREADY_DELETED_STATUSES.includes(err.status)) throw err;
+        }
+    }, 'deletedCount');
 }
 
 // 화면에 보일 오류 문구: 인증 오류는 그 안내를, 그 밖의 오류는 기본 문구를 쓴다

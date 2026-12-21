@@ -86,7 +86,14 @@ document.getElementById('syncBtn').addEventListener('click', async () => {
         await addEventsToCalendar(title, desc, cachedDates);
         alert("모든 일정이 등록되었습니다.");
     } catch (err) {
-        const done = err && err.registeredCount ? ` (${err.registeredCount}건은 이미 등록됨)` : '';
+        const registered = (err && err.registeredCount) || 0;
+        let done = '';
+        if (registered > 0) {
+            // 다시 눌러도 같은 날짜가 두 번 등록되지 않게, 이미 등록한 날짜는 빼고 남은 날짜만 둔다
+            cachedDates = cachedDates.slice(registered);
+            LunarView.renderTextList(document.getElementById('previewList'), '등록하지 못한 날짜:', cachedDates);
+            done = ` (${registered}건은 이미 등록됨. 다시 누르면 남은 ${cachedDates.length}건만 등록합니다.)`;
+        }
         alert(describeError(err, "등록 중 오류가 발생했습니다.") + done);
     } finally {
         status.innerText = "";
@@ -128,15 +135,20 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     } catch (err) {
         return alert(describeError(err, "검색 중 오류가 발생했습니다."));
     }
-    const res = document.getElementById('searchResultList');
     if (foundEvents.length === 0) {
-        LunarView.renderTextList(res, '', ['검색 결과가 없습니다.']);
+        LunarView.renderTextList(document.getElementById('searchResultList'), '', ['검색 결과가 없습니다.']);
         document.getElementById('bulkDeleteBtn').style.display = 'none';
     } else {
-        LunarView.renderTextList(res, `검색된 일정 (${foundEvents.length}건):`, foundEvents.map(LunarView.formatEventLine));
-        document.getElementById('bulkDeleteBtn').style.display = 'block';
+        renderFoundEvents();
     }
 });
+
+// 찾은 일정(foundEvents)을 목록에 그리고 삭제 버튼을 보인다
+function renderFoundEvents() {
+    const res = document.getElementById('searchResultList');
+    LunarView.renderTextList(res, `검색된 일정 (${foundEvents.length}건):`, foundEvents.map(LunarView.formatEventLine));
+    document.getElementById('bulkDeleteBtn').style.display = 'block';
+}
 
 // 삭제 버튼
 document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
@@ -152,7 +164,13 @@ document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
         btn.style.display = 'none';
         foundEvents = [];
     } catch (err) {
-        const done = err && err.deletedCount ? ` (${err.deletedCount}건은 이미 삭제됨)` : '';
+        const deleted = (err && err.deletedCount) || 0;
+        if (deleted > 0) {
+            // 다시 누르면 이미 지운 일정부터 요청하지 않도록 남은 일정만 둔다
+            foundEvents = foundEvents.slice(deleted);
+            renderFoundEvents();
+        }
+        const done = deleted > 0 ? ` (${deleted}건은 이미 삭제됨)` : '';
         alert(describeError(err, "삭제 중 오류가 발생했습니다.") + done);
     } finally {
         status.innerText = "";

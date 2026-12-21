@@ -356,6 +356,27 @@ describe('삭제가 중간에 실패했을 때', () => {
         assert.equal(result.error.status, 500);
         assert.equal(result.error.deletedCount, 1);
     });
+
+    for (const status of [404, 410]) {
+        it(`이미 지워져 ${status}이 와도 성공으로 보고 나머지를 지운다`, async () => {
+            // Given 첫 일정은 이전 시도에서 이미 지워져 ${status}을 돌려주는 상태
+            const { context, calls, fake } = await loadAuth({ token: { access_token: 'tok' } });
+            fake.deleteFailures = [{ status }];
+            // When 두 일정을 다시 지우면
+            const result = await settleOrPending(context.deleteEvents(['e1', 'e2']));
+            // Then 실패 없이 끝나고 나머지 일정도 지운다
+            assert.equal(result.error, undefined);
+            assert.deepEqual(plain(calls.delete.map((req) => req.eventId)), ['e2']);
+        });
+    }
+
+    it('그 밖의 오류(403)는 그대로 실패로 알린다', async () => {
+        const { context, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.deleteFailures = [{ status: 403 }];
+        const result = await settleOrPending(context.deleteEvents(['e1', 'e2']));
+        assert.equal(result.error.status, 403);
+        assert.equal(result.error.deletedCount, 0);
+    });
 });
 
 describe('인증정보를 저장한 뒤 다시 초기화할 때', () => {
