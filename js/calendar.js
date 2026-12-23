@@ -76,8 +76,20 @@ const LunarCalendar = (function () {
         return lunar.getLunarCalendar().year;
     }
 
+    // 시작 연도를 비웠을 때의 첫해는 양력 올해다. 다만 음력 설 전(오늘의 음력 연도가 양력보다 한 해 앞섬)에
+    // 음력 지난해의 그 날짜가 아직 오지 않았으면(예: 음력 연말) 그 해부터 만들어 곧 다가오는 날짜를 빠뜨리지 않는다.
+    function defaultFirstYear(LunarClass, today, lunarDate) {
+        const solarYear = today.getFullYear();
+        const lunarYear = lunarYearOf(LunarClass, today);
+        if (lunarYear >= solarYear) return solarYear;
+        const lunar = new LunarClass();
+        if (!lunar.setLunarDate(lunarYear, lunarDate.month, lunarDate.day, lunarDate.isLeap)) return solarYear;
+        const todayText = formatSolar({ year: solarYear, month: today.getMonth() + 1, day: today.getDate() });
+        return formatSolar(lunar.getSolarCalendar()) >= todayText ? lunarYear : solarYear;
+    }
+
     // 시작 연도부터 count년 동안 같은 음력 날짜를 양력으로 바꾼다.
-    // 시작 연도가 비어 있으면 오늘(today)이 속한 음력 연도부터 바꾼다.
+    // 시작 연도가 비어 있으면 오늘(today) 기준으로 defaultFirstYear가 정한 해부터 바꾼다.
     // 그 해에 없는 날짜(작은달 30일, 없는 윤달)나 지원 범위 밖은 failedYears에 모은다.
     function getSolarDates({ month, day, isLeap, count, startYear, today = new Date() }) {
         const LunarClass = libraryClass();
@@ -85,9 +97,11 @@ const LunarCalendar = (function () {
 
         const years = toInteger(count, COUNT_MESSAGE);
         if (years < 1 || years > MAX_YEARS) throw new RangeError(COUNT_MESSAGE);
-        const firstYear = isBlank(startYear) ? lunarYearOf(LunarClass, today) : toStartYear(startYear);
         const lunarMonth = toRanged(month, MONTH_RANGE);
         const lunarDay = toRanged(day, DAY_RANGE);
+        const firstYear = isBlank(startYear)
+            ? defaultFirstYear(LunarClass, today, { month: lunarMonth, day: lunarDay, isLeap: Boolean(isLeap) })
+            : toStartYear(startYear);
 
         const dates = [];
         const failedYears = [];

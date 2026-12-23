@@ -59,9 +59,11 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     const day = dayInput.value;
     const startYear = document.getElementById('lunarYear').value.trim();
     const isLeap = document.getElementById('isLeap').checked;
-    // 빈 칸일 때만 기본값을 쓰고, 그 밖의 값(0, 소수 등)은 그대로 넘겨 범위와 정수 여부를 검사받는다
-    const repeatValue = document.getElementById('repeatYears').value;
-    const count = repeatValue === '' ? DEFAULT_REPEAT_YEARS : repeatValue;
+    // 빈 칸일 때만 기본값을 쓰고, 그 밖의 값(0, 소수 등)은 그대로 넘겨 범위와 정수 여부를 검사받는다.
+    // 숫자로 읽을 수 없는 값(예: "e")은 브라우저가 value를 비우고 badInput을 켜므로 빈 칸으로 보지 않는다.
+    const repeatInput = document.getElementById('repeatYears');
+    const isEmptyRepeat = repeatInput.value === '' && !(repeatInput.validity && repeatInput.validity.badInput);
+    const count = isEmptyRepeat ? DEFAULT_REPEAT_YEARS : repeatInput.value;
     if (!month || !day) return alert("월과 일을 입력하세요.");
     const request = { month, day, isLeap, count, startYear };
     const previewList = document.getElementById('previewList');
