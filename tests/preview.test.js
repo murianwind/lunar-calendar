@@ -2,6 +2,18 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { openPage } = require('./helpers/page.js');
+const KoreanLunarCalendar = require('../vendor/korean-lunar-calendar-0.4.0/korean-lunar-calendar.min.js');
+
+// 오늘이 속한 음력 연도의 설날(양력 YYYY-MM-DD). 시작 연도를 비웠을 때 첫 줄로 나와야 하는 값이다.
+function lunarNewYearOfToday() {
+    const today = new Date();
+    const lunar = new KoreanLunarCalendar();
+    lunar.setSolarDate(today.getFullYear(), today.getMonth() + 1, today.getDate());
+    const newYear = new KoreanLunarCalendar();
+    newYear.setLunarDate(lunar.getLunarCalendar().year, 1, 1, false);
+    const { year, month, day } = newYear.getSolarCalendar();
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
 
 describe('시작 연도 입력칸', () => {
     it('"시작 연도(선택)"로 보이고, 라이브러리 지원 범위(1000~2050)만 받는다', () => {
@@ -10,7 +22,7 @@ describe('시작 연도 입력칸', () => {
         assert.equal(input.getAttribute('min'), '1000');
         assert.equal(input.getAttribute('max'), '2050');
         // 폼 제출이 없어 min/max가 막아 주지 않으므로 도움말에 범위를 적는다
-        assert.equal(input.getAttribute('title'), '1000~2050년. 비워 두면 올해부터 만듭니다.');
+        assert.equal(input.getAttribute('title'), '1000~2050년. 비워 두면 오늘이 속한 음력 연도부터 만듭니다.');
     });
 });
 
@@ -25,13 +37,11 @@ describe('미리보기', () => {
         assert.deepEqual(lines, ['변환 결과:', '2025-06-25', '2026-07-14']);
     });
 
-    it('시작 연도가 비어 있으면 올해부터 바꾼다', () => {
+    it('시작 연도가 비어 있으면 오늘이 속한 음력 연도부터 바꾼다', () => {
         const page = openPage();
-        const thisYear = new Date().getFullYear();
         page.fill({ lunarYear: '', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
         const lines = page.preview();
-        assert.equal(lines.length, 2);
-        assert.ok(lines[1].startsWith(`${thisYear}-`), lines[1]);
+        assert.deepEqual(lines, ['변환 결과:', lunarNewYearOfToday()]);
     });
 
     it('시작 연도가 1000보다 작으면 안내하고, 앞서 본 목록도 지워 등록할 날짜가 없게 한다', () => {
@@ -67,13 +77,12 @@ describe('미리보기', () => {
         assert.deepEqual(page.alerts, ['시작 연도는 1000 이상의 정수로 입력하세요.']);
     });
 
-    it('시작 연도에 공백만 있으면 올해부터 바꾼다', () => {
+    it('시작 연도에 공백만 있으면 오늘이 속한 음력 연도부터 바꾼다', () => {
         const page = openPage();
-        const thisYear = new Date().getFullYear();
         page.fill({ lunarYear: '   ', lunarMonth: '1', lunarDay: '1', repeatYears: '1' });
         const lines = page.preview();
         assert.deepEqual(page.alerts, []);
-        assert.ok(lines[1].startsWith(`${thisYear}-`), lines[1]);
+        assert.deepEqual(lines, ['변환 결과:', lunarNewYearOfToday()]);
     });
 
     it('시작 연도 2050부터 3년이면 2050년 날짜와 2051·2052년 범위 넘음 안내가 함께 보인다', () => {
@@ -84,5 +93,33 @@ describe('미리보기', () => {
         assert.match(lines[1], /^2050-/);
         assert.equal(lines[2], '변환하지 못한 해(지원 범위인 음력 2050년 11월 18일을 넘음): 2051, 2052. 이 해들은 등록되지 않습니다.');
         assert.equal(page.cachedDates().length, 1);
+    });
+});
+
+describe('반복 횟수 입력칸', () => {
+    const COUNT_MESSAGE = '반복 연수는 1~100 사이의 정수로 입력하세요.';
+
+    for (const [label, value] of [['0', '0'], ['소수(1.5)', '1.5'], ['101', '101']]) {
+        it(`${label}이면 다른 값으로 바꾸지 않고 안내하며, 등록할 날짜를 남기지 않는다`, () => {
+            // Given 앞서 2년을 미리 본 화면
+            const page = openPage();
+            page.fill({ lunarYear: '2025', lunarMonth: '6', lunarDay: '1', repeatYears: '2' });
+            page.preview();
+            // When 반복 횟수를 바꿔 다시 누르면
+            page.fill({ repeatYears: value });
+            const lines = page.preview();
+            // Then 안내가 뜨고 목록과 등록할 날짜가 비워진다
+            assert.deepEqual(page.alerts, [COUNT_MESSAGE]);
+            assert.deepEqual(lines, ['등록될 날짜가 여기에 표시됩니다.']);
+            assert.deepEqual(page.cachedDates(), []);
+        });
+    }
+
+    it('비어 있으면 기본값 10년으로 바꾼다', () => {
+        const page = openPage();
+        page.fill({ lunarYear: '2025', lunarMonth: '6', lunarDay: '1', repeatYears: '' });
+        page.preview();
+        assert.deepEqual(page.alerts, []);
+        assert.equal(page.cachedDates().length, 10);
     });
 });

@@ -4,6 +4,8 @@ let cachedDates = [];
 // 구글 캘린더에 아직 등록하지 않은 날짜. 미리 보면 cachedDates와 같고, 등록이 중간에 실패하면 남은 날짜만 둔다.
 let datesToRegister = [];
 const PREVIEW_PLACEHOLDER = '등록될 날짜가 여기에 표시됩니다.';
+// 반복 횟수 칸이 비어 있을 때 쓰는 해 수
+const DEFAULT_REPEAT_YEARS = 10;
 let foundEvents = [];
 // foundEvents를 찾을 때 "이 도구로 만든 일정만"이 켜져 있었는지. 삭제 확인창의 경고에 쓴다.
 let foundOnlyAppEvents = true;
@@ -57,7 +59,9 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     const day = dayInput.value;
     const startYear = document.getElementById('lunarYear').value.trim();
     const isLeap = document.getElementById('isLeap').checked;
-    const count = parseInt(document.getElementById('repeatYears').value) || 10;
+    // 빈 칸일 때만 기본값을 쓰고, 그 밖의 값(0, 소수 등)은 그대로 넘겨 범위와 정수 여부를 검사받는다
+    const repeatValue = document.getElementById('repeatYears').value;
+    const count = repeatValue === '' ? DEFAULT_REPEAT_YEARS : repeatValue;
     if (!month || !day) return alert("월과 일을 입력하세요.");
     const request = { month, day, isLeap, count, startYear };
     const previewList = document.getElementById('previewList');

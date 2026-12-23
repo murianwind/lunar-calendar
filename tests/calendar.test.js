@@ -75,17 +75,30 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
     });
 
     for (const [label, startYear] of [['주지 않으면', undefined], ['null이면', null], ['빈 칸이면', '']]) {
-        it(`시작 연도를 ${label} 올해부터 바꾼다`, () => {
-            // Given 해마다 있는 음력 1월 1일 (설날은 양력으로도 같은 해 1~2월)
+        it(`시작 연도를 ${label} 오늘이 속한 음력 연도부터 바꾼다`, () => {
+            // Given 오늘이 양력 2026년 6월 1일(음력 2026년)이고, 해마다 있는 음력 1월 1일
             const page = loadPage();
-            const thisYear = page.run('new Date().getFullYear()');
             // When 시작 연도 없이 1년을 바꾸면
-            const result = page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear });
-            // Then 올해 날짜 하나가 나온다
-            assert.equal(result.dates.length, 1);
-            assert.ok(result.dates[0].startsWith(`${thisYear}-`));
+            const result = page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear, today: new Date(2026, 5, 1) });
+            // Then 음력 2026년 설날이 나온다
+            assert.deepEqual(result.dates, ['2026-02-17']);
         });
     }
+
+    it('양력 연초(음력 설 전)에 시작 연도를 비우면 곧 다가오는 음력 연말 날짜부터 바꾼다', () => {
+        // Given 오늘이 양력 2030년 1월 10일(아직 음력 2029년 12월)이고, 음력 12월 20일
+        const page = loadPage();
+        // When 시작 연도 없이 2년을 바꾸면
+        const result = page.convert({ month: 12, day: 20, isLeap: false, count: 2, startYear: '', today: new Date(2030, 0, 10) });
+        // Then 1년 뒤가 아니라 이번 달 하순인 음력 2029년 12월 20일부터 나온다
+        assert.deepEqual(result.dates, ['2030-01-23', '2031-01-13']);
+    });
+
+    it('오늘이 지원 범위 밖이라 음력으로 바꿀 수 없으면 시작 연도를 양력 연도로 둔다', () => {
+        const page = loadPage();
+        const result = page.convert({ month: 1, day: 1, isLeap: false, count: 1, startYear: '', today: new Date(2051, 5, 1) });
+        assert.deepEqual(result.failedYears, [2051]);
+    });
 
     it('반복 연수가 1~100 사이의 정수가 아니면 안내 문구가 담긴 오류를 낸다', () => {
         const page = loadPage();
