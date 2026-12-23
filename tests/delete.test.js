@@ -128,6 +128,25 @@ describe('검색 결과 모두 삭제', () => {
         assert.doesNotMatch(page.confirms[0], /이 도구로 만들지 않은/);
     });
 
+    it('지난 일정 포함으로 찾았으면 확인창에 지난 일정도 지워진다는 안내가 있다', async () => {
+        const page = openDeletePage();
+        page.doc.getElementById('includePast').checked = true;
+        await page.search('제사');
+        await page.bulkDelete();
+        assert.match(page.confirms[0], /이미 지난 날짜의 일정도 함께 지워집니다/);
+    });
+
+    it('끄고 찾은 뒤 지난 일정 포함만 켜면 안내는 실제로 찾은 조건을 따라 없다', async () => {
+        // Given 지난 일정 포함을 끈 채 찾고 나서 체크박스를 켠 상태
+        const page = openDeletePage();
+        await page.search('제사');
+        page.doc.getElementById('includePast').checked = true;
+        // When 삭제를 누르면
+        await page.bulkDelete();
+        // Then 오늘 이후만 찾았으므로 안내가 없다
+        assert.doesNotMatch(page.confirms[0], /지난 날짜/);
+    });
+
     it('다시 찾다가 실패하면 화면의 이전 목록과 같은 일정으로 확인창을 띄운다', async () => {
         // Given 첫 검색은 두 건을 찾고, 두 번째 검색은 오류가 나는 상태
         const page = openDeletePage({ searchFailures: [null, new Error('500')] });
