@@ -64,14 +64,34 @@ describe('일정 찾기', () => {
     it('켜 둔 채 찾으면 이 도구로 만든 일정만 찾도록 요청한다', async () => {
         const page = openDeletePage();
         await page.search('제사');
-        assert.deepEqual(plain(page.calls.search), [{ keyword: '제사', options: { onlyAppEvents: true } }]);
+        assert.deepEqual(plain(page.calls.search), [{ keyword: '제사', options: { onlyAppEvents: true, includePast: false } }]);
     });
 
     it('끄고 찾으면 검색어로만 찾도록 요청한다', async () => {
         const page = openDeletePage();
         page.doc.getElementById('onlyAppEvents').checked = false;
         await page.search('제사');
-        assert.deepEqual(plain(page.calls.search[0].options), { onlyAppEvents: false });
+        assert.deepEqual(plain(page.calls.search[0].options), { onlyAppEvents: false, includePast: false });
+    });
+});
+
+describe('지난 일정 포함', () => {
+    it('처음에는 꺼져 있고, 끄면 오늘 이후 일정만 찾는다는 안내가 있다', () => {
+        const page = openDeletePage();
+        const box = page.doc.getElementById('includePast');
+        assert.equal(box.checked, false);
+        assert.match(box.closest('label').textContent, /지난 일정 포함/);
+        assert.match(page.doc.querySelector('.delete-section').textContent, /오늘 이후/);
+    });
+
+    it('켜고 찾으면 지난 일정까지 찾도록 요청한다', async () => {
+        // Given 지난 일정 포함을 켠 화면
+        const page = openDeletePage();
+        page.doc.getElementById('includePast').checked = true;
+        // When 찾으면
+        await page.search('제사');
+        // Then 지난 일정까지, 이 도구로 만든 일정만 찾도록 요청한다
+        assert.deepEqual(plain(page.calls.search[0].options), { onlyAppEvents: true, includePast: true });
     });
 });
 

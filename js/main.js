@@ -152,7 +152,8 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     if (!kw) return alert("검색어를 입력하세요.");
     try {
         const onlyAppEvents = document.getElementById('onlyAppEvents').checked;
-        foundEvents = await searchEvents(kw, { onlyAppEvents });
+        const includePast = document.getElementById('includePast').checked;
+        foundEvents = await searchEvents(kw, { onlyAppEvents, includePast });
         foundOnlyAppEvents = onlyAppEvents;
     } catch (err) {
         return alert(describeError(err, "검색 중 오류가 발생했습니다."));

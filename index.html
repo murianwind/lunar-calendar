@@ -90,7 +90,8 @@
         <input type="text" id="deleteKeyword" placeholder="검색어 입력">
         <button id="searchBtn">일정 찾기</button>
         <label style="width: auto; margin-left: 10px;"><input type="checkbox" id="onlyAppEvents" checked> 이 도구로 만든 일정만</label>
-        <p style="font-size: 0.85em; color: #666;">끄면 이 기능이 생기기 전에 등록했거나 .ics 파일로 가져온 일정도 찾습니다.</p>
+        <label style="width: auto; margin-left: 10px;"><input type="checkbox" id="includePast"> 지난 일정 포함</label>
+        <p style="font-size: 0.85em; color: #666;">"이 도구로 만든 일정만"을 끄면 이 기능이 생기기 전에 등록했거나 .ics 파일로 가져온 일정도 찾습니다. "지난 일정 포함"을 끄면 오늘 이후 일정만 찾고, 켜면 지난 날짜로 등록한 일정도 찾습니다.</p>
         <div id="searchResultList"></div>
         <button id="bulkDeleteBtn" style="display:none; background-color: #d93025; color: white; border: none;">검색 결과 모두 삭제</button>
         <span id="deleteStatus" class="status-msg" style="color: #d93025;"></span>

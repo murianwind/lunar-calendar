@@ -173,17 +173,18 @@ async function addEventsToCalendar(title, description, dates) {
     }), 'registeredCount');
 }
 
-// 오늘 이후의 일정을 검색어로 찾는다. 다음 페이지가 있으면 끝까지 모으고, 한 페이지라도 실패하면 실패로 끝난다.
+// 일정을 검색어로 찾는다. 다음 페이지가 있으면 끝까지 모으고, 한 페이지라도 실패하면 실패로 끝난다.
 // onlyAppEvents가 켜져 있으면(기본) 이 도구가 등록한 표시가 있는 일정만 찾는다.
-async function searchEvents(keyword, { onlyAppEvents = true } = {}) {
+// includePast가 꺼져 있으면(기본) 오늘 이후의 일정만, 켜져 있으면 지난 날짜로 등록한 일정도 찾는다.
+async function searchEvents(keyword, { onlyAppEvents = true, includePast = false } = {}) {
     const request = {
         'calendarId': 'primary',
         'q': keyword,
-        'timeMin': (new Date()).toISOString(),
         'showDeleted': false,
         'singleEvents': true,
         'maxResults': EVENTS_PAGE_SIZE
     };
+    if (!includePast) request.timeMin = (new Date()).toISOString();
     if (onlyAppEvents) request.privateExtendedProperty = `${APP_EVENT_MARK.key}=${APP_EVENT_MARK.value}`;
     const found = [];
     let pageToken;

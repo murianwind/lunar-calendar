@@ -42,3 +42,11 @@ describe('인증정보 저장 위험 안내', () => {
         assert.ok(guide.includes('https://murianwind.github.io/*'));
     });
 });
+
+describe('일괄 삭제 안내', () => {
+    it('README는 처음에 오늘 이후 일정만 찾고, 지난 일정 포함을 켜면 지난 일정도 찾는다고 알린다', () => {
+        const readme = read('README.md');
+        assert.match(readme, /오늘 이후/);
+        assert.match(readme, /\*\*지난 일정 포함\*\*/);
+    });
+});
