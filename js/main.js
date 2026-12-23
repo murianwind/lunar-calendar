@@ -9,6 +9,8 @@ const DEFAULT_REPEAT_YEARS = 10;
 let foundEvents = [];
 // foundEvents를 찾을 때 "이 도구로 만든 일정만"이 켜져 있었는지. 삭제 확인창의 경고에 쓴다.
 let foundOnlyAppEvents = true;
+// foundEvents를 찾을 때 "지난 일정 포함"이 켜져 있었는지. 삭제 확인창의 안내에 쓴다.
+let foundIncludePast = false;
 
 document.addEventListener('DOMContentLoaded', () => {
     const saved = LunarCredentials.load();
@@ -152,8 +154,10 @@ document.getElementById('searchBtn').addEventListener('click', async () => {
     if (!kw) return alert("검색어를 입력하세요.");
     try {
         const onlyAppEvents = document.getElementById('onlyAppEvents').checked;
-        foundEvents = await searchEvents(kw, { onlyAppEvents });
+        const includePast = document.getElementById('includePast').checked;
+        foundEvents = await searchEvents(kw, { onlyAppEvents, includePast });
         foundOnlyAppEvents = onlyAppEvents;
+        foundIncludePast = includePast;
     } catch (err) {
         return alert(describeError(err, "검색 중 오류가 발생했습니다."));
     }
@@ -174,7 +178,7 @@ function renderFoundEvents() {
 
 // 삭제 버튼
 document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
-    if (!confirm(LunarView.deleteConfirmMessage(foundEvents, { onlyAppEvents: foundOnlyAppEvents }))) return;
+    if (!confirm(LunarView.deleteConfirmMessage(foundEvents, { onlyAppEvents: foundOnlyAppEvents, includePast: foundIncludePast }))) return;
     const btn = document.getElementById('bulkDeleteBtn');
     const status = document.getElementById('deleteStatus');
     // 지우는 동안 다시 찾아도 이번 요청의 일정으로 목록을 고치도록 잡아 둔다

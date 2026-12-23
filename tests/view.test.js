@@ -178,6 +178,24 @@ describe('일괄 삭제 확인 문구', () => {
         assert.equal(lines[3], '[2026-03-12] 제사');
     });
 
+    it('지난 일정까지 찾은 목록이면 지난 일정도 지워진다고 알린다', () => {
+        // Given 지난 일정 포함으로 찾은 일정 한 건
+        const events = [eventOn('2020-03-12', '제사')];
+        // When 확인 문구를 만들면
+        const lines = deleteConfirmMessage(events, { includePast: true }).split('\n');
+        // Then 머리말 다음 줄에 안내가 있다
+        assert.equal(lines[1], '지난 일정까지 찾았으므로 이미 지난 날짜의 일정도 함께 지워집니다.');
+        assert.equal(lines[3], '[2020-03-12] 제사');
+    });
+
+    it('검색어로만, 지난 일정까지 찾았으면 두 안내가 차례로 보인다', () => {
+        const events = [eventOn('2020-03-12', '제사')];
+        const lines = deleteConfirmMessage(events, { onlyAppEvents: false, includePast: true }).split('\n');
+        assert.equal(lines[1], '검색어로만 찾았으므로 이 도구로 만들지 않은 일정도 들어 있을 수 있습니다.');
+        assert.equal(lines[2], '지난 일정까지 찾았으므로 이미 지난 날짜의 일정도 함께 지워집니다.');
+        assert.equal(lines[4], '[2020-03-12] 제사');
+    });
+
     it('20건이 넘으면 앞의 20건만 보이고 나머지 건수를 알린다', () => {
         // Given 검색된 일정 23건
         const events = Array.from({ length: 23 }, (_, i) => eventOn(`2026-01-${String(i + 1).padStart(2, '0')}`, `일정${i + 1}`));

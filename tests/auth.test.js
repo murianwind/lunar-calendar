@@ -619,6 +619,25 @@ describe('일괄 삭제할 일정 검색', () => {
         assert.equal(calls.list[0].privateExtendedProperty, undefined);
         assert.equal(calls.list[0].q, '제사');
     });
+
+    it('따로 정하지 않으면 오늘 이후의 일정만 찾는다', async () => {
+        const { context, calls } = await loadAuth({ token: { access_token: 'tok' } });
+        const before = Date.now();
+        await context.searchEvents('제사');
+        const timeMin = Date.parse(calls.list[0].timeMin);
+        assert.ok(timeMin >= before - 1000 && timeMin <= Date.now(), calls.list[0].timeMin);
+    });
+
+    it('지난 일정 포함을 켜면 날짜 하한 없이 지난 날짜로 등록한 일정도 찾는다', async () => {
+        // Given 다음 페이지가 있는 검색
+        const { context, calls, fake } = await loadAuth({ token: { access_token: 'tok' } });
+        fake.listPages = [{ items: [{ id: 'a' }], nextPageToken: 'page1' }, { items: [{ id: 'b' }] }];
+        // When 지난 일정 포함으로 찾으면
+        await context.searchEvents('제사', { includePast: true });
+        // Then 어느 페이지 요청에도 timeMin이 없고, 이 도구로 만든 일정만 찾는 조건은 그대로다
+        assert.ok(calls.list.every((r) => !('timeMin' in r)));
+        assert.equal(calls.list[0].privateExtendedProperty, 'createdBy=lunar-calendar');
+    });
 });
 
 describe('이 탭에만 저장한 인증정보', () => {
