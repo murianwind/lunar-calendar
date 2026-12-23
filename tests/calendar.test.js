@@ -94,6 +94,18 @@ describe('음력 날짜를 해마다 양력으로 바꾸기', () => {
         assert.deepEqual(result.dates, ['2030-01-23', '2031-01-13']);
     });
 
+    for (const [label, today, expected] of [
+        ['그 날짜가 오늘이면 오늘을 포함해', new Date(2030, 0, 23), '2030-01-23'],
+        ['그 날짜가 어제였으면 다음 해부터', new Date(2030, 0, 24), '2031-01-13'],
+    ]) {
+        it(`음력 설 전에 시작 연도를 비우면, ${label} 바꾼다`, () => {
+            // Given 음력 2029년 12월 20일은 양력 2030-01-23
+            const page = loadPage();
+            const result = page.convert({ month: 12, day: 20, isLeap: false, count: 1, startYear: '', today });
+            assert.deepEqual(result.dates, [expected]);
+        });
+    }
+
     it('양력 연초(음력 설 전)라도 음력 지난해의 그 날짜가 이미 지났으면 양력 올해부터 바꾼다', () => {
         // Given 오늘이 양력 2030년 1월 10일(음력 2029년 12월)이고, 음력 8월 15일(음력 2029년분은 2029-09-22로 이미 지남)
         const page = loadPage();
