@@ -59,7 +59,10 @@ document.getElementById('previewBtn').addEventListener('click', () => {
     dayInput.value = LunarCalendar.clampDay(dayInput.value);
     const month = monthInput.value;
     const day = dayInput.value;
-    const startYear = document.getElementById('lunarYear').value.trim();
+    // 시작 연도도 읽을 수 없는 값이면 빈 칸(기본 시작 연도)으로 보지 않고, NaN으로 넘겨 검사에서 안내받는다.
+    const yearInput = document.getElementById('lunarYear');
+    const isBadYear = Boolean(yearInput.validity && yearInput.validity.badInput);
+    const startYear = isBadYear ? NaN : yearInput.value.trim();
     const isLeap = document.getElementById('isLeap').checked;
     // 빈 칸일 때만 기본값을 쓰고, 그 밖의 값(0, 소수 등)은 그대로 넘겨 범위와 정수 여부를 검사받는다.
     // 숫자로 읽을 수 없는 값(예: "e")은 브라우저가 value를 비우고 badInput을 켜므로 빈 칸으로 보지 않는다.
@@ -150,7 +153,8 @@ document.getElementById('downloadIcsBtn').addEventListener('click', () => {
 
 // 검색 버튼
 document.getElementById('searchBtn').addEventListener('click', async () => {
-    const kw = document.getElementById('deleteKeyword').value;
+    // 공백만 있는 검색어는 조건 없는 검색이 될 수 있어, 앞뒤 공백을 떼고 비었는지 본다
+    const kw = document.getElementById('deleteKeyword').value.trim();
     if (!kw) return alert("검색어를 입력하세요.");
     try {
         const onlyAppEvents = document.getElementById('onlyAppEvents').checked;

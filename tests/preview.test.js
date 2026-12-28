@@ -83,6 +83,22 @@ describe('미리보기', () => {
         assert.deepEqual(lines, ['변환 결과:', lunarNewYearOfThisYear()]);
     });
 
+    it('시작 연도가 숫자로 읽을 수 없는 값(badInput)이면 빈 칸으로 보지 않고 안내하며, 등록할 날짜를 남기지 않는다', () => {
+        // Given 앞서 2025년부터 미리 본 화면에서, 시작 연도 칸에 "20-26"처럼 읽을 수 없는 값을 넣어
+        // 브라우저가 value를 비우고 badInput을 켠 상태
+        const page = openPage();
+        page.fill({ lunarYear: '2025', lunarMonth: '6', lunarDay: '1', repeatYears: '2' });
+        page.preview();
+        page.fill({ lunarYear: '' });
+        Object.defineProperty(page.doc.getElementById('lunarYear'), 'validity', { value: { badInput: true } });
+        // When 미리보기를 누르면
+        const lines = page.preview();
+        // Then 올해부터로 바꾸지 않고 안내하며, 목록과 등록할 날짜를 비운다
+        assert.deepEqual(page.alerts, ['시작 연도는 1000 이상의 정수로 입력하세요.']);
+        assert.deepEqual(lines, ['등록될 날짜가 여기에 표시됩니다.']);
+        assert.deepEqual(page.cachedDates(), []);
+    });
+
     it('시작 연도 2050부터 3년이면 2050년 날짜와 2051·2052년 범위 넘음 안내가 함께 보인다', () => {
         const page = openPage();
         page.fill({ lunarYear: '2050', lunarMonth: '1', lunarDay: '1', repeatYears: '3' });
