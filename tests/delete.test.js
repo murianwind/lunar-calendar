@@ -75,6 +75,24 @@ describe('일정 찾기', () => {
     });
 });
 
+describe('빈 검색어', () => {
+    for (const [label, keyword] of [['비어 있으면', ''], ['공백만 있으면', '   '], ['탭과 전각 공백만 있으면', '\t\u3000']]) {
+        it(`${label} 안내하고 검색을 요청하지 않는다`, async () => {
+            const page = openDeletePage();
+            await page.search(keyword);
+            assert.deepEqual(page.alerts, ['검색어를 입력하세요.']);
+            assert.deepEqual(plain(page.calls.search), []);
+            assert.equal(page.doc.getElementById('bulkDeleteBtn').style.display, 'none');
+        });
+    }
+
+    it('앞뒤 공백은 떼고 검색한다', async () => {
+        const page = openDeletePage();
+        await page.search('  제사 ');
+        assert.equal(page.calls.search[0].keyword, '제사');
+    });
+});
+
 describe('지난 일정 포함', () => {
     it('처음에는 꺼져 있고, 끄면 오늘 이후 일정만 찾는다는 안내가 있다', () => {
         const page = openDeletePage();
